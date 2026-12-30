@@ -24,6 +24,52 @@ from telegram.ext import (
     filters,
 )
 from telegram.helpers import escape_markdown
+from telegram import ChatMemberRestricted, AcceptedGiftTypes
+
+# --- Workaround for python-telegram-bot 22.7 / 22.8 -------------------------
+# Telegram sometimes omits fields that PTB treats as required. Parsing then
+# raises TypeError: in polling the bot gets stuck on that update forever, and
+# in calls like get_chat() the handler crashes. Fill in missing fields before
+# PTB parses them. Remove once PTB handles this itself.
+#
+# For each class: field -> fallback. A str copies the value of that other field;
+# a bool is used as-is.
+_FIELD_FALLBACKS = {
+    ChatMemberRestricted: {
+        "can_edit_tag": "can_pin_messages",            # documented default
+        "can_react_to_messages": "can_send_messages",  # assumption: no documented default
+    },
+    AcceptedGiftTypes: {
+        "gifts_from_channels": False,                  # assumption: no documented default
+    },
+}
+
+
+def _patch_missing_fields(klass, fallbacks):
+    # Guard: this file can be imported twice (as __main__ and as tg_bot.__main__),
+    # so only patch each class once.
+    if klass.__dict__.get("_spiral_patched"):
+        return
+    orig = klass.de_json.__func__
+
+    @classmethod
+    def patched(cls, data, bot=None):
+        if isinstance(data, dict):
+            for field, fallback in fallbacks.items():
+                if data.get(field) is None:
+                    if isinstance(fallback, str):
+                        data[field] = bool(data.get(fallback, False))
+                    else:
+                        data[field] = fallback
+        return orig(cls, data, bot)
+
+    klass.de_json = patched
+    klass._spiral_patched = True
+
+
+for _klass, _fallbacks in _FIELD_FALLBACKS.items():
+    _patch_missing_fields(_klass, _fallbacks)
+# -----------------------------------------------------------------------------
 
 from tg_bot import (
     KInit,
@@ -250,7 +296,7 @@ async def error_callback(update: object, context: ContextTypes.DEFAULT_TYPE):
     try:
         raise context.error
     except (Forbidden, BadRequest, TimedOut, NetworkError, TelegramError):
-        pass
+        logging.warning("Telegram error: %s", context.error)
     except Exception:
         logging.exception("Unhandled exception", exc_info=context.error)
 

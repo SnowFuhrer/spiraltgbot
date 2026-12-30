@@ -35,7 +35,7 @@ def is_message_forwarded(msg) -> bool:
     return getattr(msg, "forward_origin", None) is not None
 
 
-def _extract_forward_origin(msg):
+def  extract_forward_origin(msg):
     """
     Returns (id, username) of the forward origin using forward_origin only.
     - User origin: (user.id, user.username)
@@ -218,7 +218,7 @@ async def log_user(update: Update, _: ContextTypes.DEFAULT_TYPE):
             chat.title,
         )
 
-        fwd_id, fwd_username = _extract_forward_origin(rep)
+        fwd_id, fwd_username =  extract_forward_origin(rep)
         if fwd_id is not None:
             sql.update_user(fwd_id, fwd_username)
 
@@ -236,7 +236,7 @@ async def log_user(update: Update, _: ContextTypes.DEFAULT_TYPE):
                 chat.title,
             )
 
-    fwd_id, fwd_username = _extract_forward_origin(msg)
+    fwd_id, fwd_username =  extract_forward_origin(msg)
     if fwd_id is not None:
         sql.update_user(fwd_id, fwd_username)
 

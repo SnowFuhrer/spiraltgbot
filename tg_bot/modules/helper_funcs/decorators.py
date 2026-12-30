@@ -1,9 +1,10 @@
 import logging
+import re
 import time
 import redis
 import inspect
 from functools import wraps
-from typing import Optional, List, Callable, Union
+from typing import Optional, List, Callable, Union, Sequence, Pattern
 
 from telegram import Update
 from telegram.ext import (
@@ -193,20 +194,92 @@ class KigyoTelegramHandler:
 
     def inlinequery(
         self,
-        pattern: Optional[str] = None,
+        pattern: Optional[Union[str, Pattern[str], Sequence[Union[str, Pattern[str]]]]] = None,
+        *,
+        cmds: Optional[Sequence[str]] = None,
+        extra_patterns: Optional[Sequence[Union[str, Pattern[str]]]] = None,
+        also_plain: bool = False,
+        prefix: str = ".",
+        arg_group: str = "arg",
+        require_arg: bool = False,
+        flags: int = re.I,
         block: bool = False,
-        chat_types: Optional[List[str]] = None,  # PTB 20 expects ChatType values; keep as-is for compatibility
+        chat_types: Optional[List[str]] = None,
+        group: Optional[int] = None,
+        plain_group: Optional[int] = None,
+        plain_block: Optional[bool] = None,
     ):
+        r"""
+        Registers one or more InlineQueryHandlers for the same callback.
+
+        - pattern: str | compiled regex | list/tuple of those
+        - cmds: list of dot-commands (e.g. ["info", "about"])
+          Captures the rest as (?P<arg>...) so you can read it from context.matches[0].
+        - also_plain: if True, also handle non-dot plain text (^(?!\s*\.).*\S$)
+        - group/plain_group: priority buckets for command vs plain patterns
+        - block/plain_block: concurrency control per registration
+        - flags: re flags (default re.I)
+        """
+        PatternType = type(re.compile(""))
+
+        def _compile(p) -> Pattern[str]:
+            if isinstance(p, str):
+                return re.compile(p, flags)
+            if isinstance(p, PatternType):
+                return p
+            raise TypeError(f"inlinequery: unsupported pattern type: {type(p)!r}")
+
+        def _ensure_list(x):
+            if x is None:
+                return []
+            if isinstance(x, (list, tuple, set)):
+                return list(x)
+            return [x]
+
+        # Build all patterns
+        pats: list[Pattern[str]] = []
+
+        if cmds:
+            cmd_alt = "|".join(map(re.escape, cmds))
+            arg_part = rf"\s+(?P<{arg_group}>.+)" if require_arg else rf"(?:\s+(?P<{arg_group}>.*))?"
+            pats.append(re.compile(rf"^{re.escape(prefix)}(?:{cmd_alt})\b{arg_part}$", flags))
+
+        for p in _ensure_list(pattern):
+            pats.append(_compile(p))
+
+        for p in _ensure_list(extra_patterns):
+            pats.append(_compile(p))
+
+        plain_pat: Optional[Pattern[str]] = None
+        if also_plain:
+            # at least one non-space and not starting with a dot
+            plain_pat = re.compile(r"^(?!\s*\.).*\S$", flags)
+
         def decorator(func: Callable):
-            handler = InlineQueryHandler(
-                func,
-                pattern=pattern,
-                block=block,
-                chat_types=chat_types,
-            )
-            self._add_handler(handler)
-            logging.debug(f"[KIGINLINE] Loaded inlinequery handler for function {func.__name__}")
+            # Register command/explicit patterns
+            for pat in pats:
+                handler = InlineQueryHandler(
+                    func,
+                    pattern=pat,
+                    block=block,
+                    chat_types=chat_types,
+                )
+                self._add_handler(handler, group)
+                logging.debug(f"[KIGINLINE] Loaded inlinequery pattern {pat.pattern!r} for {func.__name__} (group={group}, block={block})")
+
+            # Register plain pattern if requested
+            if plain_pat is not None:
+                handler = InlineQueryHandler(
+                    func,
+                    pattern=plain_pat,
+                    block=(plain_block if plain_block is not None else block),
+                    chat_types=chat_types,
+                )
+                self._add_handler(handler, (plain_group if plain_group is not None else group))
+                logging.debug(f"[KIGINLINE] Loaded inlinequery plain pattern {plain_pat.pattern!r} for {func.__name__} (group={plain_group or group}, block={plain_block if plain_block is not None else block})")
+
             return func
+
         return decorator
 
     def chosen(self, block: bool = False):

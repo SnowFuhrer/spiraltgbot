@@ -19,7 +19,7 @@ PROGRESS_MIN_INTERVAL = 3.0    # min seconds between progress edits
 NETWORK_BACKOFF = 1.0          # backoff after transient network issues
 
 
-def _extract_chat_id(chat: Any) -> Any:
+def extract_chat_id(chat: Any) -> Any:
     if chat is None:
         return None
     if hasattr(chat, "chat_id"):
@@ -35,7 +35,7 @@ def _extract_chat_id(chat: Any) -> Any:
     return chat  # assume raw id (int/str)
 
 
-def _extract_user_id(u: Any) -> Any:
+def extract_user_id(u: Any) -> Any:
     if u is None:
         return None
     if isinstance(u, (int, str)):
@@ -53,7 +53,7 @@ def _extract_user_id(u: Any) -> Any:
     return None
 
 
-async def _get_chat_with_backoff(bot, cid) -> tuple[bool, bool]:
+async def get_chat_with_backoff(bot, cid) -> tuple[bool, bool]:
     """
     Returns (exists, invalid_flagged).
     exists=True if bot.get_chat succeeded.
@@ -106,12 +106,12 @@ async def get_invalid_chats(
                 pass
             last_progress_ts = time.monotonic()
 
-        cid = _extract_chat_id(chat)
+        cid = extract_chat_id(chat)
         if cid is None:
             await asyncio.sleep(THROTTLE_INTERVAL)
             continue
 
-        exists, invalid = await _get_chat_with_backoff(bot, cid)
+        exists, invalid = await get_chat_with_backoff(bot, cid)
         if invalid:
             kicked_chats += 1
             chat_list.append(cid)
@@ -161,12 +161,12 @@ async def get_invalid_gban(
                 pass
             last_progress_ts = time.monotonic()
 
-        user_id = _extract_user_id(u)
+        user_id = extract_user_id(u)
         if user_id is None:
             await asyncio.sleep(THROTTLE_INTERVAL)
             continue
 
-        exists, invalid = await _get_chat_with_backoff(bot, user_id)
+        exists, invalid = await get_chat_with_backoff(bot, user_id)
         if invalid:
             ungbanned_users += 1
             ungban_list.append(user_id)

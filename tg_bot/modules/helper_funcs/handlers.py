@@ -6,14 +6,8 @@ from telegram import Update
 from telegram.ext import MessageHandler, ContextTypes
 from telegram.ext import filters as tg_filters
 from tg_bot import DEV_USERS, SUDO_USERS, WHITELIST_USERS, SUPPORT_USERS, SARDEGNA_USERS
-
-from pyrate_limiter import (
-    BucketFullException,
-    Duration,
-    Rate,
-    Limiter,
-)
-from pyrate_limiter.buckets.in_memory_bucket import InMemoryBucket
+import time
+from collections import defaultdict, deque
 
 try:
     from tg_bot import CUSTOM_CMD
@@ -22,44 +16,49 @@ except Exception:
 
 CMD_STARTERS: List[str] = (CUSTOM_CMD or ["/", "!"])
 
-
 class AntiSpam:
     def __init__(self):
-        self.whitelist = (
+        self.whitelist = set(
             (DEV_USERS or [])
             + (SUDO_USERS or [])
             + (WHITELIST_USERS or [])
             + (SUPPORT_USERS or [])
             + (SARDEGNA_USERS or [])
         )
-        # Values are experimental
-        self.sec_limit = Rate(6, 15)                   # 6 / 15s
-        self.min_limit = Rate(20, Duration.MINUTE)     # 20 / minute
-        self.hour_limit = Rate(100, Duration.HOUR)     # 100 / hour
-        self.daily_limit = Rate(1000, Duration.DAY)    # 1000 / day
-
-        rates = [self.sec_limit, self.min_limit, self.hour_limit, self.daily_limit]
-        bucket = InMemoryBucket(rates)
-        self.limiter = Limiter(bucket)
+        # (max hits, window in seconds) — values are experimental
+        self.rates = [
+            (6, 15),        # 6 / 15s
+            (20, 60),       # 20 / minute
+            (100, 3600),    # 100 / hour
+            (1000, 86400),  # 1000 / day
+        ]
+        self.longest = max(window for _, window in self.rates)
+        self.history: dict[int, deque] = defaultdict(deque)
 
     def check_user(self, user_id: Optional[int]) -> bool:
         """
         Return True if user should be ignored (rate-limited), else False.
         """
-        if user_id is None:
+        if user_id is None or user_id in self.whitelist:
             return False
-        if user_id in self.whitelist:
-            return False
-        try:
-            self.limiter.try_acquire(user_id)
-            return False
-        except BucketFullException:
-            return True
+
+        now = time.monotonic()
+        hits = self.history[user_id]
+
+        # forget hits older than the longest window
+        while hits and now - hits[0] > self.longest:
+            hits.popleft()
+
+        for limit, window in self.rates:
+            if sum(1 for t in hits if now - t <= window) >= limit:
+                return True
+
+        hits.append(now)
+        return False
 
 
 SpamChecker = AntiSpam()
 MessageHandlerChecker = AntiSpam()
-
 
 class CustomCommandHandler(MessageHandler):
     """
@@ -107,11 +106,6 @@ class CustomCommandHandler(MessageHandler):
         if not message or not message.text:
             return
 
-        # Anti-spam
-        user_id = update.effective_user.id if update.effective_user else None
-        if SpamChecker.check_user(user_id):
-            return
-
         m = self._regex.match(message.text)
         if not m:
             return
@@ -121,16 +115,15 @@ class CustomCommandHandler(MessageHandler):
             # Mention to another bot -> ignore
             return
 
+        # Anti-spam (only count commands actually meant for this bot)
+        user_id = update.effective_user.id if update.effective_user else None
+        if SpamChecker.check_user(user_id):
+            return
+
         # Build args similar to CommandHandler
         args_str = message.text[m.end():].strip()
         args = args_str.split() if args_str else []
-
-        # Try to set context.args if possible
-        try:
-            context.args = args  # PTB 20 DefaultContext usually allows this
-        except Exception:
-            # Fallback: store in bot_data for retrieval if needed
-            context.bot_data["__custom_cmd_args__"] = args
+        context.args = args
 
         res = self._orig_callback(update, context)
         if inspect.isawaitable(res):

@@ -421,7 +421,7 @@ def connection_status(func):
     @wraps(func)
     async def connected_status(update: Update, context, *args, **kwargs):
         conn = await _maybe_await(
-            connected(
+            await connected(
                 context.bot,
                 update,
                 update.effective_chat,

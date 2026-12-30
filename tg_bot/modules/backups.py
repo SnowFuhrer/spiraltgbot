@@ -29,7 +29,7 @@ def get_help(chat):
 __mod_name__ = "Backup"
 
 
-def _data_import_modules():
+def data_import_modules():
     try:
         from tg_bot.__main__ import DATA_IMPORT
         return DATA_IMPORT
@@ -46,7 +46,7 @@ async def import_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
     chat = update.effective_chat
     user = update.effective_user
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=True)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=True)
     if inspect.isawaitable(conn):
         conn = await conn
     if conn:
@@ -113,7 +113,7 @@ async def import_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             data = data[list(data.keys())[0]]["hashes"]
 
         try:
-            for mod in _data_import_modules():
+            for mod in data_import_modules():
                 mod.__import_data__(int(chat.id), data)
         except Exception:
             await msg.reply_text(
@@ -145,7 +145,7 @@ async def export_data(update: Update, context: ContextTypes.DEFAULT_TYPE):  # so
     chat = update.effective_chat
     current_chat_id = update.effective_chat.id
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=True)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=True)
     if inspect.isawaitable(conn):
         conn = await conn
     if conn:

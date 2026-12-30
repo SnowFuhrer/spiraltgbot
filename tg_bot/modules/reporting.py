@@ -177,7 +177,7 @@ async def report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
                             if message.text and len(message.text.split()) > 1:
                                 await message.forward(admin.user.id)
 
-                except (Unauthorized, Forbidden):
+                except Forbidden:
                     pass
                 except BadRequest as excp:  # TODO: cleanup exceptions
                     log.exception("Exception while reporting user\n{}".format(excp))

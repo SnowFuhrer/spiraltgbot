@@ -41,15 +41,15 @@ BASE_COMMANDS = {
 }
 
 # Which handler classes to scan for commands
-_HANDLER_CLASSES = [CommandHandler]
+HANDLER_CLASSES = [CommandHandler]
 try:
     if DisableAbleCommandHandler:
-        _HANDLER_CLASSES.append(DisableAbleCommandHandler)
+        HANDLER_CLASSES.append(DisableAbleCommandHandler)
 except Exception:
     pass
 
 
-def _collect_registered_commands():
+def collect_registered_commands():
     """
     Try to collect command names from already-registered handlers.
     Works with PTB 13/20-style dispatchers if dispatcher.handlers exists.
@@ -61,7 +61,7 @@ def _collect_registered_commands():
         if isinstance(handlers_map, dict):
             for _, group_handlers in handlers_map.items():
                 for h in group_handlers:
-                    if any(isinstance(h, cls) for cls in _HANDLER_CLASSES):
+                    if any(isinstance(h, cls) for cls in HANDLER_CLASSES):
                         try:
                             # h.command can be set/list
                             commands.update(list(h.command))
@@ -100,7 +100,7 @@ async def clean_blue_text_must_click(update: Update, context: ContextTypes.DEFAU
                 return
 
             # Avoid deleting commands our bot actually handles
-            known_commands = _collect_registered_commands()
+            known_commands = collect_registered_commands()
             if cmd_name not in known_commands:
                 try:
                     await message.delete()

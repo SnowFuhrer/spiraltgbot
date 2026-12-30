@@ -185,29 +185,22 @@ async def unapproveall(update: Update, _: ContextTypes.DEFAULT_TYPE):
 async def unapproveall_btn(update: Update, _: ContextTypes.DEFAULT_TYPE):
     query = update.callback_query
     chat = update.effective_chat
-    message = update.effective_message
-    member = await chat.get_member(query.from_user.id)
+    user = query.from_user
+    member = await chat.get_member(user.id)
 
-    if query.data == "unapproveall_user":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
-            approved_users = sql.list_approved(chat.id)
-            users = [int(i.user_id) for i in approved_users]
-            for user_id in users:
-                sql.disapprove(chat.id, user_id)
-            await message.edit_text("All approved users have been unapproved.")
-        elif member.status == ChatMemberStatus.ADMINISTRATOR:
-            await query.answer("Only owner of the chat can do this.")
-        elif member.status == ChatMemberStatus.MEMBER:
-            await query.answer("You need to be admin to do this.")
-
-    elif query.data == "unapproveall_cancel":
-        if member.status == ChatMemberStatus.OWNER or query.from_user.id in SUDO_USERS:
-            await message.edit_text("Removing of all approved users has been cancelled.")
-            return ""
+    if member.status != ChatMemberStatus.OWNER and user.id not in SUDO_USERS:
         if member.status == ChatMemberStatus.ADMINISTRATOR:
             await query.answer("Only owner of the chat can do this.")
-        if member.status == ChatMemberStatus.MEMBER:
+        else:
             await query.answer("You need to be admin to do this.")
+        return
+
+    if query.data == "unapproveall_user":
+        for uid in [int(row.user_id) for row in sql.list_approved(chat.id)]:
+            sql.disapprove(chat.id, uid)
+        await query.edit_message_text("All approved users have been unapproved.")
+    elif query.data == "unapproveall_cancel":
+        await query.edit_message_text("Removing of all approved users has been cancelled.")
 
 
 from tg_bot.modules.language import gs

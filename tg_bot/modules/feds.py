@@ -1,3 +1,4 @@
+import html
 from io import BytesIO
 from typing import Optional
 import uuid
@@ -527,78 +528,127 @@ async def fed_admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(text, parse_mode=ParseMode.HTML)
 
 
-@typing_action
-@kigcmd(command=["fban", "fedban"], pass_args=True)
-@rate_limit(40, 60)
-async def fed_ban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery no-metrics
-    chat = update.effective_chat  # type: Optional[Chat]
-    user = update.effective_user  # type: Optional[User]
-    args = context.args
+async def fban_in_chats(context, fed_id, info, fban_user_id) -> int:
+    """Ban in every chat of the fed and of its subscriber feds. Returns # of fed chats tried."""
+    bot = context.bot
+    tried = 0
+    for fedschat in list(sql.all_fed_chats(fed_id)):
+        tried += 1
+        try:
+            await bot.ban_chat_member(fedschat, fban_user_id)
+        except BadRequest as excp:
+            if excp.message in FBAN_ERRORS:
+                try:
+                    await bot.get_chat(fedschat)
+                except Forbidden:
+                    sql.chat_leave_fed(fedschat)
+                    log.info(
+                        "Chat {} has leave fed {} because I was kicked".format(
+                            fedschat, info["fname"]
+                        )
+                    )
+                except TelegramError:
+                    pass
+            elif excp.message == "User_id_invalid":
+                break
+            else:
+                log.warning("Could not fban on {} because: {}".format(fedschat, excp.message))
+        except TelegramError:
+            pass
+
+    for fedsid in list(sql.get_subscriber(fed_id)):
+        for fedschat in list(sql.all_fed_chats(fedsid)):
+            try:
+                await bot.ban_chat_member(fedschat, fban_user_id)
+            except BadRequest as excp:
+                if excp.message in FBAN_ERRORS:
+                    try:
+                        await bot.get_chat(fedschat)
+                    except Forbidden:
+                        targetfed_id = sql.get_fed_id(fedschat)
+                        sql.unsubs_fed(fed_id, targetfed_id)
+                        log.info(
+                            "Chat {} has unsub fed {} because I was kicked".format(
+                                fedschat, info["fname"]
+                            )
+                        )
+                    except TelegramError:
+                        pass
+                elif excp.message == "User_id_invalid":
+                    break
+                else:
+                    log.warning(
+                        "Unable to fban on {} because: {}".format(fedschat, excp.message)
+                    )
+            except TelegramError:
+                pass
+    return tried
+
+
+async def fban_user(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id,
+    reason: Optional[str],
+    silent: bool = False,
+) -> bool:
+    """Fed-ban `user_id` in the current chat's federation. Called by /ban -f.
+    Returns True on success. With `silent`, nothing is posted in the chat
+    (errors still are); fed owner notifications and the fed log are still sent."""
+    chat = update.effective_chat
+    user = update.effective_user
+    message = update.effective_message
+    bot = context.bot
 
     if chat.type == "private":
-        await send_message(
-            update.effective_message,
-            "This command is specific to the group, not to the PM! ",
-        )
-        return
+        await send_message(message, "This command is specific to the group, not to the PM! ")
+        return False
 
     fed_id = sql.get_fed_id(chat.id)
-
     if not fed_id:
-        await update.effective_message.reply_text(
-            "This group is not a part of any federation!"
-        )
-        return
+        await message.reply_text("This group is not a part of any federation!")
+        return False
 
     info = sql.get_fed_info(fed_id)
-    getfednotif = sql.user_feds_report(info["owner"])
 
     if is_user_fed_admin(fed_id, user.id) is False:
-        await update.effective_message.reply_text("Only federation admins can do this!")
-        return
-
-    message = update.effective_message
-
-    user_id, reason = await extract_unt_fedban(message, args)
-
-    fban, fbanreason, fbantime = sql.get_fban_user(fed_id, user_id)
+        await message.reply_text("Only federation admins can do this!")
+        return False
 
     if not user_id:
         await message.reply_text("You don't seem to be referring to a user")
-        return
+        return False
 
-    if user_id == context.bot.id:
-        await message.reply_text(
-            "What is funnier than kicking the group creator? Self sacrifice."
-        )
-        return
+    if user_id == bot.id:
+        await message.reply_text("What is funnier than kicking the group creator? Self sacrifice.")
+        return False
 
     if is_user_fed_owner(fed_id, user_id) is True:
         await message.reply_text("Why did you try the federation fban?")
-        return
+        return False
 
     if is_user_fed_admin(fed_id, user_id) is True:
         await message.reply_text("He is a federation admin, I can't fban him.")
-        return
+        return False
 
     if user_id == OWNER_ID:
         await message.reply_text("That's a very STUPID idea!")
-        return
+        return False
 
     if int(user_id) in SUDO_USERS:
         await message.reply_text("I will not ban a Royal Nation")
-        return
+        return False
 
     if int(user_id) in WHITELIST_USERS:
         await message.reply_text("This person can't be fbanned!")
-        return
+        return False
 
     if int(user_id) in (777000, 1087968824):
         await message.reply_text("I'm not fbanning Telegram bots.")
-        return
+        return False
 
     try:
-        user_chat = await context.bot.get_chat(user_id)
+        user_chat = await bot.get_chat(user_id)
         isvalid = True
         fban_user_id = user_chat.id
         fban_user_name = user_chat.first_name
@@ -606,11 +656,11 @@ async def fed_ban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # source
         fban_user_uname = user_chat.username
     except BadRequest as excp:
         if not str(user_id).isdigit():
-            await send_message(update.effective_message, excp.message)
-            return
+            await send_message(message, excp.message)
+            return False
         elif not len(str(user_id)) == 9:
-            await send_message(update.effective_message, "That's so not a user!")
-            return
+            await send_message(message, "That's so not a user!")
+            return False
         isvalid = False
         fban_user_id = int(user_id)
         fban_user_name = "user({})".format(user_id)
@@ -618,163 +668,30 @@ async def fed_ban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # source
         fban_user_uname = None
 
     if isvalid and user_chat.type != "private":
-        await send_message(update.effective_message, "That's so not a user!")
-        return
+        await send_message(message, "That's so not a user!")
+        return False
 
-    if isvalid:
-        user_target = mention_html(fban_user_id, fban_user_name)
-    else:
-        user_target = fban_user_name
+    user_target = mention_html(fban_user_id, fban_user_name) if isvalid else fban_user_name
+    fed_name = html.escape(info["fname"])
+    reason = html.escape(reason) if reason else "No reason given."
+    already_banned = sql.get_fban_user(fed_id, fban_user_id)[0]
 
-    if fban:
-        fed_name = info["fname"]
-        if reason == "":
-            reason = "No reason given."
-
-        temp = sql.un_fban_user(fed_id, fban_user_id)
-        if not temp:
+    if already_banned:
+        if not sql.un_fban_user(fed_id, fban_user_id):
             await message.reply_text("Failed to update the reason for fedban!")
-            return
-        x = sql.fban_user(
-            fed_id,
-            fban_user_id,
-            fban_user_name,
-            fban_user_lname,
-            fban_user_uname,
-            reason,
-            int(time.time()),
-        )
-        if not x:
-            await message.reply_text("Failed to ban from the federation!")
-            return
-
-        fed_chats = sql.all_fed_chats(fed_id)
-        # Will send to current chat
-        await context.bot.send_message(
-            chat.id,
-            "<b>New FederationBan</b>"
-            "\n<b>Federation:</b> {}"
-            "\n<b>Federation Admin:</b> {}"
-            "\n<b>User:</b> {}"
-            "\n<b>User ID:</b> <code>{}</code>"
-            "\n<b>Reason:</b> {}".format(
-                fed_name,
-                mention_html(user.id, user.first_name),
-                user_target,
-                fban_user_id,
-                reason,
-            ),
-            parse_mode=ParseMode.HTML,
-        )
-        # Send message to owner if fednotif is enabled
-        if getfednotif:
-            await context.bot.send_message(
-                info["owner"],
-                "<b>FedBan reason updated</b>"
-                "\n<b>Federation:</b> {}"
-                "\n<b>Federation Admin:</b> {}"
-                "\n<b>User:</b> {}"
-                "\n<b>User ID:</b> <code>{}</code>"
-                "\n<b>Initiated From:</b> <code>{}</code>"
-                "\n<b>Reason:</b> {}".format(
-                    fed_name,
-                    mention_html(user.id, user.first_name),
-                    user_target,
-                    fban_user_id,
-                    message.chat.title,
-                    reason,
+            return False
+        title = "FedBan reason updated"
+    else:
+        title = "New FederationBan"
+        if not silent:
+            await message.reply_text(
+                "Starting a federation ban for {} in the Federation <b>{}</b>.".format(
+                    user_target, fed_name
                 ),
                 parse_mode=ParseMode.HTML,
             )
-        # If fedlog is set, then send message, except fedlog is current chat
-        get_fedlog = sql.get_fed_log(fed_id)
-        if get_fedlog and int(get_fedlog) != int(chat.id):
-            await context.bot.send_message(
-                get_fedlog,
-                "<b>FedBan reason updated</b>"
-                "\n<b>Federation:</b> {}"
-                "\n<b>Federation Admin:</b> {}"
-                "\n<b>User:</b> {}"
-                "\n<b>User ID:</b> <code>{}</code>"
-                "\n<b>Initiated From:</b> <code>{}</code>"
-                "\n<b>Reason:</b> {}".format(
-                    fed_name,
-                    mention_html(user.id, user.first_name),
-                    user_target,
-                    fban_user_id,
-                    message.chat.title,
-                    reason,
-                ),
-                parse_mode=ParseMode.HTML,
-            )
-        for fedschat in fed_chats:
-            try:
-                await context.bot.ban_chat_member(fedschat, fban_user_id)
-            except BadRequest as excp:
-                if excp.message in FBAN_ERRORS:
-                    try:
-                        await context.bot.get_chat(fedschat)
-                    except (Unauthorized, Forbidden):
-                        sql.chat_leave_fed(fedschat)
-                        log.info(
-                            "Chat {} has leave fed {} because I was kicked".format(
-                                fedschat, info["fname"]
-                            )
-                        )
-                        continue
-                elif excp.message == "User_id_invalid":
-                    break
-                else:
-                    log.warning(
-                        "Could not fban on {} because: {}".format(chat, excp.message)
-                    )
-            except TelegramError:
-                pass
 
-        # Fban for fed subscriber
-        subscriber = list(sql.get_subscriber(fed_id))
-        if len(subscriber) != 0:
-            for fedsid in subscriber:
-                all_fedschat = sql.all_fed_chats(fedsid)
-                for fedschat in all_fedschat:
-                    try:
-                        await context.bot.ban_chat_member(fedschat, fban_user_id)
-                    except BadRequest as excp:
-                        if excp.message in FBAN_ERRORS:
-                            try:
-                                await context.bot.get_chat(fedschat)
-                            except (Unauthorized, Forbidden):
-                                targetfed_id = sql.get_fed_id(fedschat)
-                                sql.unsubs_fed(fed_id, targetfed_id)
-                                log.info(
-                                    "Chat {} has unsub fed {} because I was kicked".format(
-                                        fedschat, info["fname"]
-                                    )
-                                )
-                                continue
-                        elif excp.message == "User_id_invalid":
-                            break
-                        else:
-                            log.warning(
-                                "Unable to fban on {} because: {}".format(
-                                    fedschat, excp.message
-                                )
-                            )
-                    except TelegramError:
-                        pass
-        return
-
-    fed_name = info["fname"]
-
-    starting = "Starting a federation ban for {} in the Federation <b>{}</b>.".format(
-        user_target, fed_name
-    )
-    await update.effective_message.reply_text(starting, parse_mode=ParseMode.HTML)
-
-    if reason == "":
-        reason = "No reason given."
-
-    x = sql.fban_user(
+    if not sql.fban_user(
         fed_id,
         fban_user_id,
         fban_user_name,
@@ -782,121 +699,46 @@ async def fed_ban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # source
         fban_user_uname,
         reason,
         int(time.time()),
-    )
-    if not x:
+    ):
         await message.reply_text("Failed to ban from the federation!")
-        return
+        return False
 
-    fed_chats = sql.all_fed_chats(fed_id)
-    await context.bot.send_message(
-        chat.id,
-        "<b>FedBan reason updated</b>"
+    details = (
         "\n<b>Federation:</b> {}"
         "\n<b>Federation Admin:</b> {}"
         "\n<b>User:</b> {}"
-        "\n<b>User ID:</b> <code>{}</code>"
-        "\n<b>Reason:</b> {}".format(
-            fed_name,
-            mention_html(user.id, user.first_name),
-            user_target,
-            fban_user_id,
-            reason,
-        ),
-        parse_mode=ParseMode.HTML,
+        "\n<b>User ID:</b> <code>{}</code>".format(
+            fed_name, mention_html(user.id, user.first_name), user_target, fban_user_id
+        )
     )
-    if getfednotif:
-        await context.bot.send_message(
-            info["owner"],
-            "<b>FedBan reason updated</b>"
-            "\n<b>Federation:</b> {}"
-            "\n<b>Federation Admin:</b> {}"
-            "\n<b>User:</b> {}"
-            "\n<b>User ID:</b> <code>{}</code>"
-            "\n<b>Initiated From:</b> <code>{}</code>"
-            "\n<b>Reason:</b> {}".format(
-                fed_name,
-                mention_html(user.id, user.first_name),
-                user_target,
-                fban_user_id,
-                message.chat.title,
-                reason,
-            ),
-            parse_mode=ParseMode.HTML,
-        )
-    get_fedlog = sql.get_fed_log(fed_id)
-    if get_fedlog and int(get_fedlog) != int(chat.id):
-        await context.bot.send_message(
-            get_fedlog,
-            "<b>FedBan reason updated</b>"
-            "\n<b>Federation:</b> {}"
-            "\n<b>Federation Admin:</b> {}"
-            "\n<b>User:</b> {}"
-            "\n<b>User ID:</b> <code>{}</code>"
-            "\n<b>Initiated From:</b> <code>{}</code>"
-            "\n<b>Reason:</b> {}".format(
-                fed_name,
-                mention_html(user.id, user.first_name),
-                user_target,
-                fban_user_id,
-                message.chat.title,
-                reason,
-            ),
-            parse_mode=ParseMode.HTML,
-        )
-    chats_in_fed = 0
-    for fedschat in fed_chats:
-        chats_in_fed += 1
-        try:
-            await context.bot.ban_chat_member(fedschat, fban_user_id)
-        except BadRequest as excp:
-            if excp.message in FBAN_ERRORS:
-                pass
-            elif excp.message == "User_id_invalid":
-                break
-            else:
-                log.warning(
-                    "Could not fban on {} because: {}".format(chat, excp.message)
-                )
-        except TelegramError:
-            pass
+    origin = "\n<b>Initiated From:</b> <code>{}</code>".format(html.escape(chat.title or ""))
+    reason_line = "\n<b>Reason:</b> {}".format(reason)
 
-        subscriber = list(sql.get_subscriber(fed_id))
-        if len(subscriber) != 0:
-            for fedsid in subscriber:
-                all_fedschat = sql.all_fed_chats(fedsid)
-                for fedschat in all_fedschat:
-                    try:
-                        await context.bot.ban_chat_member(fedschat, fban_user_id)
-                    except BadRequest as excp:
-                        if excp.message in FBAN_ERRORS:
-                            try:
-                                await context.bot.get_chat(fedschat)
-                            except (Unauthorized, Forbidden):
-                                targetfed_id = sql.get_fed_id(fedschat)
-                                sql.unsubs_fed(fed_id, targetfed_id)
-                                log.info(
-                                    "Chat {} has unsub fed {} because I was kicked".format(
-                                        fedschat, info["fname"]
-                                    )
-                                )
-                                continue
-                        elif excp.message == "User_id_invalid":
-                            break
-                        else:
-                            log.warning(
-                                "Unable to fban on {} because: {}".format(
-                                    fedschat, excp.message
-                                )
-                            )
-                    except TelegramError:
-                        pass
-    if chats_in_fed == 0:
-        await send_message(update.effective_message, "Fedban affected 0 chats. ")
-    elif chats_in_fed > 0:
-        await send_message(
-            update.effective_message,
-            "Fedban affected {} chats. ".format(chats_in_fed),
+    if not silent:
+        await bot.send_message(
+            chat.id, f"<b>{title}</b>{details}{reason_line}", parse_mode=ParseMode.HTML
         )
+
+    # Notify the fed owner (if fednotif is on) and the fed log (unless it's this chat).
+    targets = []
+    if sql.user_feds_report(info["owner"]):
+        targets.append(info["owner"])
+    fed_log = sql.get_fed_log(fed_id)
+    if fed_log and int(fed_log) != int(chat.id):
+        targets.append(fed_log)
+    for target in targets:
+        try:
+            await bot.send_message(
+                target, f"<b>{title}</b>{details}{origin}{reason_line}", parse_mode=ParseMode.HTML
+            )
+        except TelegramError as excp:
+            log.warning("Could not send fban notification to %s: %s", target, excp.message)
+
+    chats_in_fed = await fban_in_chats(context, fed_id, info, fban_user_id)
+
+    if not already_banned and not silent:
+        await send_message(message, "Fedban affected {} chats. ".format(chats_in_fed))
+    return True
 
 
 @typing_action
@@ -1064,7 +906,7 @@ async def unfban(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     if excp.message in FBAN_ERRORS:
                         try:
                             await context.bot.get_chat(fedschat)
-                        except (Unauthorized, Forbidden):
+                        except Forbidden:
                             targetfed_id = sql.get_fed_id(fedschat)
                             sql.unsubs_fed(fed_id, targetfed_id)
                             log.info(
@@ -1216,7 +1058,7 @@ async def fed_broadcast(update: Update, context: ContextTypes.DEFAULT_TYPE):
             except TelegramError:
                 try:
                     await context.bot.get_chat(chat_id)
-                except (Unauthorized, Forbidden):
+                except Forbidden:
                     failed += 1
                     sql.chat_leave_fed(chat_id)
                     log.info(
@@ -1491,7 +1333,7 @@ async def fed_chats(update: Update, context: ContextTypes.DEFAULT_TYPE):
     for chats in getlist:
         try:
             chat_name = (await context.bot.get_chat(chats)).title
-        except (Unauthorized, Forbidden):
+        except Forbidden:
             sql.chat_leave_fed(chats)
             log.info(
                 "Chat {} has leave fed {} because I was kicked".format(

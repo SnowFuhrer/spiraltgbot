@@ -34,7 +34,7 @@ async def blacklist(update, context):
     user = update.effective_user
     args = context.args
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=False)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=False)
     if conn:
         chat_id = conn
         chat_obj = await context.bot.get_chat(conn)
@@ -79,7 +79,7 @@ async def add_blacklist(update, context):
     user = update.effective_user
     words = msg.text.split(None, 1)
 
-    conn = connected(context.bot, update, chat, user.id)
+    conn = await connected(context.bot, update, chat, user.id)
     if conn:
         chat_id = conn
         chat_obj = await context.bot.get_chat(conn)
@@ -138,7 +138,7 @@ async def unblacklist(update, context):
     user = update.effective_user
     words = msg.text.split(None, 1)
 
-    conn = connected(context.bot, update, chat, user.id)
+    conn = await connected(context.bot, update, chat, user.id)
     if conn:
         chat_id = conn
         chat_obj = await context.bot.get_chat(conn)
@@ -224,7 +224,7 @@ async def blacklist_mode(update, context):  # sourcery no-metrics
     msg = update.effective_message
     args = context.args
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=True)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=True)
     if conn:
         chat_obj = await context.bot.get_chat(conn)
         chat = chat_obj

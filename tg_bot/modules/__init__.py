@@ -1,7 +1,7 @@
 from tg_bot import LOAD, NO_LOAD, log
 
 
-def __list_all_modules():
+def list_all_modules():
     from os.path import dirname, basename, isfile
     import glob
 
@@ -38,6 +38,6 @@ def __list_all_modules():
     return all_modules
 
 
-ALL_MODULES = __list_all_modules()
+ALL_MODULES = list_all_modules()
 log.info("[Spiral] Modules to load: %s", str(ALL_MODULES))
 __all__ = ALL_MODULES + ["ALL_MODULES"]

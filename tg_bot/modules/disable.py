@@ -96,7 +96,7 @@ if is_module_loaded(FILENAME):
         user = update.effective_user
         args = context.args
 
-        conn = connected(context.bot, update, chat, user.id, need_admin=True)
+        conn = await connected(context.bot, update, chat, user.id, need_admin=True)
         if inspect.isawaitable(conn):
             conn = await conn
         if conn:
@@ -135,7 +135,7 @@ if is_module_loaded(FILENAME):
         user = update.effective_user
         args = context.args
 
-        conn = connected(context.bot, update, chat, user.id, need_admin=True)
+        conn = await connected(context.bot, update, chat, user.id, need_admin=True)
         if inspect.isawaitable(conn):
             conn = await conn
         if conn:
@@ -194,7 +194,7 @@ if is_module_loaded(FILENAME):
     async def commands(update: Update, context: ContextTypes.DEFAULT_TYPE):
         chat = update.effective_chat
         user = update.effective_user
-        conn = connected(context.bot, update, chat, user.id, need_admin=True)
+        conn = await connected(context.bot, update, chat, user.id, need_admin=True)
         if inspect.isawaitable(conn):
             conn = await conn
         if conn:

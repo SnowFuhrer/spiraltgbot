@@ -27,11 +27,11 @@ ALLOWED_EXTS = {
 MEDIA_GROUP_TTL_SEC = 15 * 60  # keep albums in cache for 15 minutes
 
 
-def _has_ffmpeg() -> bool:
+def has_ffmpeg() -> bool:
     return shutil.which("ffmpeg") is not None
 
 
-def _allowed_doc(fn: Optional[str], mime: Optional[str]) -> bool:
+def allowed_doc(fn: Optional[str], mime: Optional[str]) -> bool:
     if fn:
         ext = os.path.splitext(fn)[1].lower()
         if ext in ALLOWED_EXTS:
@@ -41,7 +41,7 @@ def _allowed_doc(fn: Optional[str], mime: Optional[str]) -> bool:
     return False
 
 
-def _pick_media_from_message(msg) -> Tuple[Optional[str], Optional[str]]:
+def pick_media_from_message(msg) -> Tuple[Optional[str], Optional[str]]:
     """
     Return (file_id, filename_hint) from a message's media.
     Supports: audio, voice, video, video_note, document (by extension/mime).
@@ -71,13 +71,13 @@ def _pick_media_from_message(msg) -> Tuple[Optional[str], Optional[str]]:
     if getattr(msg, "document", None):
         fn = msg.document.file_name or "file.bin"
         mime = msg.document.mime_type or ""
-        if _allowed_doc(fn, mime):
+        if allowed_doc(fn, mime):
             return msg.document.file_id, fn
 
     return None, None
 
 
-async def _safe_edit(bot, chat_id: int, message_id: int, text: str):
+async def safe_edit(bot, chat_id: int, message_id: int, text: str):
     try:
         await bot.edit_message_text(
             chat_id=chat_id,
@@ -92,7 +92,7 @@ async def _safe_edit(bot, chat_id: int, message_id: int, text: str):
             raise
 
 
-def _parse_args(args: Any) -> Dict[str, Any]:
+def parse_args(args: Any) -> Dict[str, Any]:
     """
     Parse simple flags:
       --min <sec>         minimum exported clip length (default: 10)
@@ -134,7 +134,7 @@ def _parse_args(args: Any) -> Dict[str, Any]:
     return opts
 
 
-def _zip_outputs(base_dir: str, outputs: Dict[str, Any]) -> Optional[str]:
+def zip_outputs(base_dir: str, outputs: Dict[str, Any]) -> Optional[str]:
     files = (outputs.get("speech", []) or []) + (outputs.get("music", []) or [])
     if not files:
         return None
@@ -149,7 +149,7 @@ def _zip_outputs(base_dir: str, outputs: Dict[str, Any]) -> Optional[str]:
     return zip_path
 
 
-async def _send_audio_file(bot, chat_id: int, path: str, caption: Optional[str] = None):
+async def send_audio_file(bot, chat_id: int, path: str, caption: Optional[str] = None):
     with open(path, "rb") as f:
         await bot.send_audio(
             chat_id,
@@ -160,7 +160,7 @@ async def _send_audio_file(bot, chat_id: int, path: str, caption: Optional[str] 
         )
 
 
-async def _send_document_file(bot, chat_id: int, path: str, caption: Optional[str] = None):
+async def send_document_file(bot, chat_id: int, path: str, caption: Optional[str] = None):
     with open(path, "rb") as f:
         await bot.send_document(
             chat_id,
@@ -173,7 +173,7 @@ async def _send_document_file(bot, chat_id: int, path: str, caption: Optional[st
 
 
 # --------- Media group cache ---------
-def _purge_old_groups(chat_data: Dict):
+def purge_old_groups(chat_data: Dict):
     now = time.time()
     mg = chat_data.get("_media_groups", {})
     to_del = [k for k, v in mg.items() if now - v.get("ts", now) > MEDIA_GROUP_TTL_SEC]
@@ -181,7 +181,7 @@ def _purge_old_groups(chat_data: Dict):
         mg.pop(k, None)
 
 
-def _add_to_media_group_cache(chat_data: Dict, media_group_id: str, file_id: str, filename: Optional[str]):
+def add_to_media_group_cache(chat_data: Dict, media_group_id: str, file_id: str, filename: Optional[str]):
     mg = chat_data.setdefault("_media_groups", {})
     entry = mg.get(media_group_id)
     if not entry:
@@ -204,19 +204,19 @@ MEDIA_CACHE_FILTER = (
 
 
 @kigmsg(MEDIA_CACHE_FILTER)
-async def _cache_media_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
+async def cache_media_group(update: Update, context: ContextTypes.DEFAULT_TYPE):
     msg = update.effective_message
     if not msg or not getattr(msg, "media_group_id", None):
         return
-    file_id, filename_hint = _pick_media_from_message(msg)
+    file_id, filename_hint = pick_media_from_message(msg)
     if not file_id:
         return
-    _add_to_media_group_cache(context.chat_data, msg.media_group_id, file_id, filename_hint)
-    _purge_old_groups(context.chat_data)
+    add_to_media_group_cache(context.chat_data, msg.media_group_id, file_id, filename_hint)
+    purge_old_groups(context.chat_data)
 
 
 # Ensure the cache handler runs very early so we see all album items
-application.add_handler(MessageHandler(MEDIA_CACHE_FILTER, _cache_media_group), group=-100)
+application.add_handler(MessageHandler(MEDIA_CACHE_FILTER, cache_media_group), group=-100)
 
 
 # --------- Command ---------
@@ -229,21 +229,21 @@ async def segment_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
     args = context.args or []
 
     # Require ffmpeg in PATH for exporting clips
-    if not _has_ffmpeg():
+    if not has_ffmpeg():
         await msg.reply_text("ffmpeg is not available on this host. Please install ffmpeg and try again.")
         return
 
     # Accept media from reply first; otherwise from this message itself
     src_msg = msg.reply_to_message or msg
-    file_id, filename_hint = _pick_media_from_message(src_msg)
+    file_id, filename_hint = pick_media_from_message(src_msg)
 
     # If replying to an album item, try to process the whole album
     processed_album = False
     if src_msg and getattr(src_msg, "media_group_id", None):
         # Ensure current item is in cache
         if file_id:
-            _add_to_media_group_cache(context.chat_data, src_msg.media_group_id, file_id, filename_hint)
-        _purge_old_groups(context.chat_data)
+            add_to_media_group_cache(context.chat_data, src_msg.media_group_id, file_id, filename_hint)
+        purge_old_groups(context.chat_data)
 
         entry = context.chat_data.get("_media_groups", {}).get(src_msg.media_group_id)
         items: List[Tuple[str, str]] = []
@@ -252,12 +252,12 @@ async def segment_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 items.append((fid, fn or "input.bin"))
 
         if len(items) > 1:
-            opts = _parse_args(args)
+            opts = parse_args(args)
             status = await msg.reply_text(f"Processing album ({len(items)} items)...")
             n = len(items)
             for i, (fid, fn) in enumerate(items, 1):
                 prefix = f"[{i}/{n}] "
-                await _worker(
+                await worker(
                     context,
                     chat_id,
                     status.message_id,
@@ -277,13 +277,13 @@ async def segment_cmd(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await msg.reply_text("Please reply to an audio/video/voice/document message, or attach one with the command.\nUsage: /segment [--min 10] [--target 0] [--pad 2.7] [--pad-pre 2.7] [--pad-post 0] [--zip]")
         return
 
-    opts = _parse_args(args)
+    opts = parse_args(args)
     status = await msg.reply_text("Downloading media... This may take a while the first time (model download).")
 
-    await _worker(context, chat_id, status.message_id, file_id, filename_hint, user.id, opts)
+    await worker(context, chat_id, status.message_id, file_id, filename_hint, user.id, opts)
 
 
-async def _worker(
+async def worker(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
     status_mid: int,
@@ -301,18 +301,18 @@ async def _worker(
 
     try:
         # 1) Download
-        await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Downloading media...")
+        await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Downloading media...")
         f = await bot.get_file(file_id)
         await f.download_to_drive(custom_path=input_path)
 
         # 2) Import the helper_funcs segmenter lazily (heavy)
-        await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Preparing segmenter...")
+        await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Preparing segmenter...")
         try:
             # Ensure tg_bot is importable if running in different cwd
             sys.path.append(os.getcwd())
             from tg_bot.modules.helper_funcs import segmenter as seg
         except Exception as e:
-            await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Failed to import segmenter module.\n`{e}`")
+            await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Failed to import segmenter module.\n`{e}`")
             return
 
         # 3) Apply CLI-like options to module globals
@@ -329,7 +329,7 @@ async def _worker(
             seg.SINGING_PAD_POST_SEC = float(opts["pad_post"])
 
         # 4) Segment
-        await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Segmenting... This can take several minutes for long files.")
+        await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Segmenting... This can take several minutes for long files.")
         outputs = await asyncio.to_thread(seg.segment_audio, input_path, out_dir)
         if not outputs:
             outputs = {'speech': [], 'music': []}
@@ -338,19 +338,19 @@ async def _worker(
         total = len(speech) + len(music)
 
         if total == 0:
-            await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}No segments found (file might be too short or silent).")
+            await safe_edit(bot, chat_id, status_mid, f"{status_prefix}No segments found (file might be too short or silent).")
             return
 
         # 5) Upload results
         use_zip = opts.get("zip_output") or total > 24
         if use_zip:
-            await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Packaging {total} clips into a zip and uploading...")
-            zpath = _zip_outputs(tmpdir, outputs)
+            await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Packaging {total} clips into a zip and uploading...")
+            zpath = zip_outputs(tmpdir, outputs)
             if not zpath or not os.path.exists(zpath):
-                await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Failed to create zip archive.")
+                await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Failed to create zip archive.")
                 return
             cap = f"Segmentation complete.\nSpeech: {len(speech)}\nMusic: {len(music)}\nPacked: {os.path.basename(zpath)}"
-            await _send_document_file(bot, chat_id, zpath, cap)
+            await send_document_file(bot, chat_id, zpath, cap)
             if delete_status:
                 try:
                     await bot.delete_message(chat_id, status_mid)
@@ -360,17 +360,17 @@ async def _worker(
 
         # Otherwise, send each clip (capped to be friendly)
         max_send = 20
-        await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Uploading {min(total, max_send)} of {total} clips (sending more as zip is recommended for large outputs).")
+        await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Uploading {min(total, max_send)} of {total} clips (sending more as zip is recommended for large outputs).")
 
         async def send_many(paths, label, limit):
             sent_count = 0
             for p in paths[:limit]:
                 cap = f"{label}: {os.path.basename(p)}"
                 try:
-                    await _send_audio_file(bot, chat_id, p, cap)
+                    await send_audio_file(bot, chat_id, p, cap)
                 except TelegramError:
                     # fallback to document on audio send error
-                    await _send_document_file(bot, chat_id, p, cap)
+                    await send_document_file(bot, chat_id, p, cap)
                 sent_count += 1
             return sent_count
 
@@ -387,11 +387,11 @@ async def _worker(
                 'speech': speech[speech_sent:],
                 'music': music[music_sent:],
             }
-            zpath = _zip_outputs(tmpdir, remaining_outputs)
+            zpath = zip_outputs(tmpdir, remaining_outputs)
             if zpath and os.path.exists(zpath):
-                await _send_document_file(bot, chat_id, zpath, f"Remaining {remain_total} clips (zipped).")
+                await send_document_file(bot, chat_id, zpath, f"Remaining {remain_total} clips (zipped).")
 
-        await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Done. Speech: {len(speech)}, Music: {len(music)}.")
+        await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Done. Speech: {len(speech)}, Music: {len(music)}.")
         await asyncio.sleep(2.0)
         if delete_status:
             try:
@@ -401,7 +401,7 @@ async def _worker(
 
     except Exception as e:
         try:
-            await _safe_edit(bot, chat_id, status_mid, f"{status_prefix}Segmentation failed: `{e}`")
+            await safe_edit(bot, chat_id, status_mid, f"{status_prefix}Segmentation failed: `{e}`")
         except Exception:
             pass
     finally:

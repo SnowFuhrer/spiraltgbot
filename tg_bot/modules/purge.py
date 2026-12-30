@@ -15,11 +15,11 @@ from tg_bot.modules.log_channel import loggable
 AUTO_DELETE_AFTER = 3  # seconds to keep the "Purge completed." message
 
 
-def _chunked(lst: List[int], n: int) -> List[List[int]]:
+def  chunked(lst: List[int], n: int) -> List[List[int]]:
     return [lst[i:i + n] for i in range(0, len(lst), n)]
 
 
-async def _delete_message_later(bot, chat_id: int, message_id: int, delay: int = AUTO_DELETE_AFTER):
+async def  delete_message_later(bot, chat_id: int, message_id: int, delay: int = AUTO_DELETE_AFTER):
     await asyncio.sleep(delay)
     with contextlib.suppress(BadRequest):
         await bot.delete_message(chat_id=chat_id, message_id=message_id)
@@ -53,7 +53,7 @@ async def purge_messages_botapi(update: Update, context: ContextTypes.DEFAULT_TY
         if delete_messages and len(messages_to_delete) <= 100:
             await delete_messages(chat_id=chat_id, message_ids=messages_to_delete)
         elif delete_messages:
-            for chunk in _chunked(messages_to_delete, 100):
+            for chunk in  chunked(messages_to_delete, 100):
                 await delete_messages(chat_id=chat_id, message_ids=chunk)
         else:
             # Fallback: delete one by one

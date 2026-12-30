@@ -6,33 +6,41 @@ from telegram import Message, MessageEntity
 from telegram.error import BadRequest
 
 
-def id_from_reply(message):
+def _rest_after(text: Optional[str], words: int) -> str:
+    """Return `text` without its first `words` whitespace-separated words
+    ("" if nothing is left). Leading whitespace of the rest is dropped."""
+    parts = (text or "").split(None, words)
+    return parts[words] if len(parts) > words else ""
+
+
+def id_from_reply(message, skip: int = 0):
+    """User from the replied-to message; the text is everything after the
+    command and `skip` leading flag words."""
     prev_message = message.reply_to_message
     if not prev_message:
         return None, None
     user_id = prev_message.from_user.id
-    res = message.text.split(None, 1)
     if prev_message.sender_chat:
         user_id = prev_message.sender_chat.id
-    if len(res) < 2:
-        return user_id, ""
-    return user_id, res[1]
+    return user_id, _rest_after(message.text, 1 + skip)
 
 
-async def extract_user(message: Message, args: List[str]) -> Optional[int]:
-    return (await extract_user_and_text(message, args))[0]
+async def extract_user(message: Message, args: List[str], skip: int = 0) -> Optional[int]:
+    return (await extract_user_and_text(message, args, skip))[0]
 
 
 async def extract_user_and_text(
-    message: Message, args: List[str]
+    message: Message, args: List[str], skip: int = 0
 ) -> Tuple[Optional[int], Optional[str]]:
+    """`skip` = number of leading words after the command to ignore
+    (e.g. flags like `-g` in `/ban -g <user> <reason>`)."""
     prev_message = message.reply_to_message
-    split_text = message.text.split(None, 1)
+    args = list(args or [])[skip:]
+    text_to_parse = _rest_after(message.text, 1 + skip)
 
-    if len(split_text) < 2:
-        return id_from_reply(message)  # only option possible
+    if not text_to_parse:
+        return id_from_reply(message, skip)  # only option possible
 
-    text_to_parse = split_text[1]
     text = ""
 
     entities = list(message.parse_entities([MessageEntity.TEXT_MENTION]))
@@ -53,18 +61,14 @@ async def extract_user_and_text(
             )
             return None, None
         else:
-            res = message.text.split(None, 2)
-            if len(res) >= 3:
-                text = res[2]
+            text = _rest_after(text_to_parse, 1)
 
     elif len(args) >= 1 and args[0].lstrip("-").isdigit():
         user_id = int(args[0])
-        res = message.text.split(None, 2)
-        if len(res) >= 3:
-            text = res[2]
+        text = _rest_after(text_to_parse, 1)
 
     elif prev_message:
-        user_id, text = id_from_reply(message)
+        user_id, text = id_from_reply(message, skip)
 
     else:
         return None, None
@@ -95,15 +99,17 @@ def extract_text(message) -> str:
 
 
 async def extract_unt_fedban(
-    message: Message, args: List[str]
+    message: Message, args: List[str], skip: int = 0
 ) -> Tuple[Optional[int], Optional[str]]:
+    """Like extract_user_and_text, but also accepts numeric IDs the bot has
+    never seen. `skip` works the same way."""
     prev_message = message.reply_to_message
-    split_text = message.text.split(None, 1)
+    args = list(args or [])[skip:]
+    text_to_parse = _rest_after(message.text, 1 + skip)
 
-    if len(split_text) < 2:
-        return id_from_reply(message)  # only option possible
+    if not text_to_parse:
+        return id_from_reply(message, skip)  # only option possible
 
-    text_to_parse = split_text[1]
     text = ""
 
     entities = list(message.parse_entities([MessageEntity.TEXT_MENTION]))
@@ -123,18 +129,14 @@ async def extract_unt_fedban(
             )
             return None, None
         else:
-            res = message.text.split(None, 2)
-            if len(res) >= 3:
-                text = res[2]
+            text = _rest_after(text_to_parse, 1)
 
     elif len(args) >= 1 and args[0].lstrip("-").isdigit():
         user_id = int(args[0])
-        res = message.text.split(None, 2)
-        if len(res) >= 3:
-            text = res[2]
+        text = _rest_after(text_to_parse, 1)
 
     elif prev_message:
-        user_id, text = id_from_reply(message)
+        user_id, text = id_from_reply(message, skip)
 
     else:
         return None, None
@@ -161,5 +163,5 @@ async def extract_unt_fedban(
     return user_id, text
 
 
-async def extract_user_fban(message: Message, args: List[str]) -> Optional[int]:
-    return (await extract_unt_fedban(message, args))[0]
+async def extract_user_fban(message: Message, args: List[str], skip: int = 0) -> Optional[int]:
+    return (await extract_unt_fedban(message, args, skip))[0]

@@ -22,6 +22,8 @@ from urllib.parse import urlparse, urljoin, urlunparse
 import base58
 from Crypto import Random, Hash, Protocol
 from Crypto.Cipher import AES
+import Crypto.Protocol.KDF  # noqa: F401
+import Crypto.Hash.SHA256   # noqa: F401
 from math import ceil
 
 # PTB 20+ message length

@@ -180,7 +180,7 @@ async def set_flood(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str: 
     message: Optional[Message] = update.effective_message
     args = context.args or []
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=True)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=True)
     if inspect.isawaitable(conn):
         conn = await conn
     if conn:
@@ -270,7 +270,7 @@ async def flood(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user: Optional[User] = update.effective_user
     msg = update.effective_message
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=False)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=False)
     if inspect.isawaitable(conn):
         conn = await conn
     if conn:
@@ -312,7 +312,7 @@ async def set_flood_mode(update: Update, context: ContextTypes.DEFAULT_TYPE):  #
     msg: Optional[Message] = update.effective_message
     args = context.args or []
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=True)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=True)
     if inspect.isawaitable(conn):
         conn = await conn
     if conn:

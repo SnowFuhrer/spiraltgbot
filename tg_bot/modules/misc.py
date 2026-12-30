@@ -39,7 +39,7 @@ from tg_bot.modules.language import gs
 from tg_bot.modules.helper_funcs.decorators import kigcmd, kigcallback, rate_limit
 
 
-def _stats_modules():
+def stats_modules():
     try:
         from tg_bot.__main__ import STATS
         return STATS
@@ -47,7 +47,7 @@ def _stats_modules():
         return []
 
 
-def _user_info_modules():
+def  user_info_modules():
     try:
         from tg_bot.__main__ import USER_INFO
         return USER_INFO
@@ -186,9 +186,9 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
         if is_chat:
             try:
                 pic = user.photo.big_file_id
-                _file = await bot.get_file(pic)
+                file = await bot.get_file(pic)
                 pfp = BytesIO()
-                await _file.download_to_memory(out=pfp)
+                await  file.download_to_memory(out=pfp)
                 pfp.seek(0)
 
                 await message.reply_document(
@@ -207,9 +207,9 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
             try:
                 upp = await bot.get_user_profile_photos(user.id)
                 profile = upp.photos[0][-1]
-                _file = await bot.get_file(profile.file_id)
+                file = await bot.get_file(profile.file_id)
                 bio = BytesIO()
-                await _file.download_to_memory(out=bio)
+                await  file.download_to_memory(out=bio)
                 bio.seek(0)
 
                 await message.reply_document(
@@ -397,7 +397,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(
             status +
             "\n*Bot statistics*:\n"
-            + "\n".join([mod.__stats__() for mod in _stats_modules()]) +
+            + "\n".join([mod.__stats__() for mod in  stats_modules()]) +
             "\n\n[⍙ GitHub](https://t.me/enrapturedoverwatch_bot) \n" +
             "╘══「 by [SnowFuhrer](github.com/SnowFuhrer) 」\n",
             parse_mode=ParseMode.MARKDOWN,
@@ -408,7 +408,7 @@ async def stats(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await update.effective_message.reply_text(
             (
                 "\n*Bot statistics*:\n"
-                + "\n".join(mod.__stats__() for mod in _stats_modules())
+                + "\n".join(mod.__stats__() for mod in  stats_modules())
                 + "\n\n⍙ [GitHub](https://t.me/enrapturedoverwatch_bot)\n"
                 + "╘══「 by [SnowFuhrer](github.com/SnowFuhrer) 」\n"
             ),

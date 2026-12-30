@@ -63,61 +63,68 @@ UNGBAN_ERRORS = {
 }
 
 
-@kigcmd(command="gban")
-@support_plus
-async def gban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery no-metrics
-    bot, args = context.bot, context.args or []
+async def gban_user(
+    update: Update,
+    context: ContextTypes.DEFAULT_TYPE,
+    user_id,
+    reason,
+    silent: bool = False,
+) -> bool:  # sourcery no-metrics
+    """Globally ban `user_id`. Called by /ban -g; the caller must check support_plus.
+    Returns True on success. With `silent`, nothing is posted in the chat
+    (errors still are); GBAN_LOGS and the DM to the user are still sent."""
+    bot = context.bot
     message = update.effective_message
     user = update.effective_user
     chat = update.effective_chat
-
-    user_id, reason = await extract_user_and_text(message, args)
 
     if not user_id:
         await message.reply_text(
             "You don't seem to be referring to a user or the ID specified is incorrect.."
         )
-        return
+        return False
 
     if int(user_id) in DEV_USERS or int(user_id) in SUDO_USERS or int(user_id) in SUPPORT_USERS:
         await message.reply_text("They cannot be banned!")
-        return
+        return False
 
     if int(user_id) in SARDEGNA_USERS or int(user_id) in WHITELIST_USERS:
         await message.reply_text("They cannot be banned!")
-        return
+        return False
 
     if int(user_id) in (777000, 1087968824):
         await message.reply_text("Why would I gban Telegram bots?")
-        return
+        return False
 
     if int(user_id) == bot.id:
         await message.reply_text("Cant ban myself")
-        return
+        return False
 
     try:
         user_chat = await bot.get_chat(user_id)
     except BadRequest as excp:
         if excp.message != "User not found":
-            return
+            return False
         await message.reply_text("I can't seem to find this user.")
-        return
+        return False
 
     if user_chat.type != ChatType.PRIVATE:
         await message.reply_text("That's not a user!")
-        return
+        return False
 
     if sql.is_user_gbanned(user_id):
         if not reason:
             await message.reply_text(
                 "This user is already gbanned; I'd change the reason, but you haven't given me one..."
             )
-            return
+            return False
 
         old_reason = sql.update_gban_reason(
             user_id, user_chat.username or user_chat.first_name, reason
         )
-        if old_reason:
+        if silent:
+            pass
+        elif old_reason:
             await message.reply_text(
                 "This user is already gbanned, for the following reason:\n"
                 "<code>{}</code>\n"
@@ -130,9 +137,10 @@ async def gban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
             await message.reply_text(
                 "This user is already gbanned, but had no reason set; I've gone and updated it!"
             )
-        return
+        return True
 
-    await message.reply_text("On it!")
+    if not silent:
+        await message.reply_text("On it!")
 
     start_time = time.time()
     datetime_fmt = "%Y-%m-%dT%H:%M"
@@ -154,7 +162,7 @@ async def gban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
 
     if reason:
         if chat.type == ChatType.SUPERGROUP and chat.username:
-            log_message += f'\n<b>Reason:</b> <a href="https://telegram.me/{chat.username}/{message.message_id}">{reason}</a>'
+            log_message += f'\n<b>Reason:</b> <a href="https://telegram.me/{chat.username}/{message.message_id}">{html.escape(reason)}</a>'
         else:
             log_message += f"\n<b>Reason:</b> <code>{html.escape(reason)}</code>"
 
@@ -200,7 +208,7 @@ async def gban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
                         f"Could not gban due to: {excp.message}",
                     )
                 sql.ungban_user(user_id)
-                return
+                return False
         except TelegramError:
             pass
 
@@ -220,7 +228,8 @@ async def gban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
     end_time = time.time()
     gban_time = round((end_time - start_time), 2)
 
-    await message.reply_text("Done! Gbanned.", parse_mode=ParseMode.HTML)
+    if not silent:
+        await message.reply_text("Done! Gbanned.", parse_mode=ParseMode.HTML)
     try:
         await bot.send_message(
             user_id,
@@ -232,6 +241,7 @@ async def gban(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
         )
     except Exception:
         pass  # bot probably blocked by user
+    return True
 
 
 @kigcmd(command="ungban")

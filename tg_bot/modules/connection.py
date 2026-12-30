@@ -16,7 +16,7 @@ from tg_bot.modules.language import gs
 user_admin = chat_status.user_admin
 
 
-def _status_val(status) -> str:
+def status_val(status) -> str:
     return status.value if hasattr(status, "value") else status
 
 
@@ -109,9 +109,9 @@ async def connect_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):  # s
                 await send_message(update.effective_message, "Invalid Chat ID!")
                 return
 
-            status_val = _status_val(getstatusadmin.status)
-            isadmin = status_val in ("administrator", "creator")
-            ismember = status_val == "member"
+            member_status = status_val(getstatusadmin.status)
+            isadmin = member_status in ("administrator", "creator")
+            ismember = member_status == "member"
             isallow = sql.allow_connect_to_chat(connect_chat_id)
 
             if isadmin or (isallow and ismember) or (user.id in SUDO_USERS):
@@ -181,9 +181,9 @@ async def connect_chat(update: Update, context: ContextTypes.DEFAULT_TYPE):  # s
 
     else:
         getstatusadmin = await context.bot.get_chat_member(chat.id, update.effective_message.from_user.id)
-        status_val = _status_val(getstatusadmin.status)
-        isadmin = status_val in ("administrator", "creator")
-        ismember = status_val == "member"
+        member_status = status_val(getstatusadmin.status)
+        isadmin = member_status in ("administrator", "creator")
+        ismember = member_status == "member"
         isallow = sql.allow_connect_to_chat(chat.id)
         if isadmin or (isallow and ismember) or (user.id in SUDO_USERS):
             connection_status = sql.connect(update.effective_message.from_user.id, chat.id)
@@ -229,9 +229,9 @@ async def connected(bot: Bot, update: Update, chat, user_id, need_admin=True):
     if chat.type == ChatType.PRIVATE and sql.get_connected_chat(user_id):
         conn_id = sql.get_connected_chat(user_id).chat_id
         getstatusadmin = await bot.get_chat_member(conn_id, update.effective_message.from_user.id)
-        status_val = _status_val(getstatusadmin.status)
-        isadmin = status_val in ("administrator", "creator")
-        ismember = status_val == "member"
+        member_status = status_val(getstatusadmin.status)
+        isadmin = member_status in ("administrator", "creator")
+        ismember = member_status == "member"
         isallow = sql.allow_connect_to_chat(conn_id)
 
         if isadmin or (isallow and ismember) or (user.id in SUDO_USERS) or (user.id in DEV_USERS):
@@ -287,9 +287,9 @@ async def connect_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if connect_match:
         target_chat = connect_match.group(1)
         getstatusadmin = await context.bot.get_chat_member(target_chat, query.from_user.id)
-        status_val = _status_val(getstatusadmin.status)
-        isadmin = status_val in ("administrator", "creator")
-        ismember = status_val == "member"
+        member_status = status_val(getstatusadmin.status)
+        isadmin = member_status in ("administrator", "creator")
+        ismember = member_status == "member"
         isallow = sql.allow_connect_to_chat(target_chat)
 
         if isadmin or (isallow and ismember) or (user.id in SUDO_USERS):

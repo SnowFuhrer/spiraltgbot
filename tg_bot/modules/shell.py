@@ -15,7 +15,7 @@ from tg_bot.modules.helper_funcs.decorators import kigcmd, rate_limit
 from telegram import InputFile
 
 
-def _limit_ping(cmd: str) -> str:
+def  limit_ping(cmd: str) -> str:
     # Add sane limits to ping so it doesn't run forever
     try:
         toks = shlex.split(cmd)
@@ -39,12 +39,12 @@ def _limit_ping(cmd: str) -> str:
     return " ".join(shlex.quote(t) for t in toks)
 
 
-async def _run_shell(cmd: str, *, timeout: float = 15.0):
+async def  run_shell(cmd: str, *, timeout: float = 15.0):
     """
     Run a shell command asynchronously with a hard timeout.
     Returns (stdout_str, stderr_str, returncode, timed_out: bool)
     """
-    cmd = _limit_ping(cmd)
+    cmd =  limit_ping(cmd)
 
     kwargs = {}
     if os.name == "posix":
@@ -97,7 +97,7 @@ async def shell(update: Update, context: ContextTypes.DEFAULT_TYPE):
     cmd = parts[1].strip()
 
     # Run asynchronously with a hard timeout
-    stdout, stderr, rc, timed_out = await _run_shell(cmd, timeout=20.0)
+    stdout, stderr, rc, timed_out = await  run_shell(cmd, timeout=20.0)
 
     # Keep Markdown simple; avoid breaking inline code by sanitizing backticks
     def md(s: str) -> str:

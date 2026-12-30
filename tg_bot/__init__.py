@@ -88,6 +88,7 @@ class KigyoINIT:
         self.LASTFM_API_KEY: str = self.parser.get("LASTFM_API_KEY", None)
         self.CF_API_KEY: str = self.parser.get("CF_API_KEY", None)
         self.STANZA_REFRESH_TOKEN: str = self.parser.get("STANZA_REFRESH_TOKEN", None)
+        self.CLEFFY_REFRESH_TOKEN: str = self.parser.get("CLEFFY_REFRESH_TOKEN", None)
         self.bot_id: int = 0
         self.bot_name: str = "Spiral"
         self.bot_username: str = "enrapturedoverwatch_bot"
@@ -146,6 +147,7 @@ REDIS_PORT = KInit.REDIS_PORT
 REDIS_PASSWORD = KInit.REDIS_PASSWORD
 REDIS_DB = KInit.REDIS_DB
 STANZA_REFRESH_TOKEN = KInit.STANZA_REFRESH_TOKEN
+CLEFFY_REFRESH_TOKEN = KInit.CLEFFY_REFRESH_TOKEN
 # Configure Redis connection
 redis_conn = Redis(host=REDIS_HOST, port=REDIS_PORT, password=REDIS_PASSWORD, db=REDIS_DB)
 

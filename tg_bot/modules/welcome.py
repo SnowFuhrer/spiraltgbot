@@ -80,14 +80,14 @@ WHITELISTED = [OWNER_ID, SYS_ADMIN] + DEV_USERS + SUDO_USERS + SUPPORT_USERS + W
 
 # ---------- Helpers (HTML-safe) ----------
 
-def _esc(text: str) -> str:
+def  esc(text: str) -> str:
     return py_html.escape(text or "")
 
-def _mention(user_id: int, name: str) -> str:
-    return mention_html(user_id, _esc(name or "User"))
+def  mention(user_id: int, name: str) -> str:
+    return mention_html(user_id,  esc(name or "User"))
 
 
-async def _send_media(
+async def  send_media(
     context: ContextTypes.DEFAULT_TYPE,
     chat_id: int,
     msg_type,
@@ -161,7 +161,7 @@ async def send(update: Update, context: ContextTypes.DEFAULT_TYPE, message, keyb
         # Fallback with safe-escaped backup
         msg = await context.bot.send_message(
             chat.id,
-            _esc(backup_message) + note,
+             esc(backup_message) + note,
             parse_mode=ParseMode.HTML,
         )
     return msg
@@ -240,13 +240,13 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
                     )
 
                 if new_mem.last_name:
-                    fullname = _esc(f"{first_name} {new_mem.last_name}")
+                    fullname =  esc(f"{first_name} {new_mem.last_name}")
                 else:
-                    fullname = _esc(first_name)
+                    fullname =  esc(first_name)
                 count = await chat.get_member_count()
-                mention = _mention(new_mem.id, first_name)
+                mention =  mention(new_mem.id, first_name)
                 if new_mem.username:
-                    username = "@" + _esc(new_mem.username)
+                    username = "@" +  esc(new_mem.username)
                 else:
                     username = mention
 
@@ -329,7 +329,7 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
                     "keyboard": keyboard,
                 }
 
-            new_join_mem = _mention(new_mem.id, new_mem.first_name)
+            new_join_mem =  mention(new_mem.id, new_mem.first_name)
             message = await bot.send_message(
                 chat.id,
                 f"{new_join_mem}, click the button below to prove you're human.\nYou have 120 seconds.",
@@ -446,7 +446,7 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
 
     if welcome_bool:
         if media_wel:
-            sent = await _send_media(
+            sent = await  send_media(
                 context,
                 chat.id,
                 welc_type,
@@ -517,7 +517,7 @@ async def check_not_bot(context: ContextTypes.DEFAULT_TYPE):
             await bot.send_message(
                 chat_id=chat_id,
                 text="{} was kicked as they failed to verify themselves".format(
-                    _mention(member_id, user_name)
+                     mention(member_id, user_name)
                 ),
                 parse_mode=ParseMode.HTML,
             )
@@ -546,7 +546,7 @@ async def left_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # so
                 return
 
             if goodbye_type not in [sql.Types.TEXT, sql.Types.BUTTON_TEXT]:
-                await _send_media(context, chat.id, goodbye_type, cust_goodbye)
+                await  send_media(context, chat.id, goodbye_type, cust_goodbye)
                 return
 
             first_name = left_mem.first_name or "PersonWithNoName"
@@ -556,13 +556,13 @@ async def left_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # so
                         first=_esc(first_name)
                     )
                 if left_mem.last_name:
-                    fullname = _esc(f"{first_name} {left_mem.last_name}")
+                    fullname =  esc(f"{first_name} {left_mem.last_name}")
                 else:
-                    fullname = _esc(first_name)
+                    fullname =  esc(first_name)
                 count = await chat.get_member_count()
-                mention = _mention(left_mem.id, first_name)
+                mention =  mention(left_mem.id, first_name)
                 if left_mem.username:
-                    username = "@" + _esc(left_mem.username)
+                    username = "@" +  esc(left_mem.username)
                 else:
                     username = mention
 
@@ -623,11 +623,11 @@ async def welcome(update: Update, context: ContextTypes.DEFAULT_TYPE):
             buttons = sql.get_welc_buttons(chat.id)
             if noformat:
                 welcome_m += revert_buttons(buttons)
-                await _send_media(context, chat.id, welcome_type, cust_content, caption=_esc(welcome_m))
+                await  send_media(context, chat.id, welcome_type, cust_content, caption=_esc(welcome_m))
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(keyb)
-                await _send_media(
+                await  send_media(
                     context,
                     chat.id,
                     welcome_type,
@@ -672,9 +672,9 @@ async def goodbye(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 keyboard = InlineKeyboardMarkup(keyb)
                 await send(update, context, goodbye_m, keyboard, sql.DEFAULT_GOODBYE)
         elif noformat:
-            await _send_media(context, chat.id, goodbye_type, goodbye_m)
+            await  send_media(context, chat.id, goodbye_type, goodbye_m)
         else:
-            await _send_media(context, chat.id, goodbye_type, goodbye_m, parse_mode=ParseMode.HTML)
+            await  send_media(context, chat.id, goodbye_type, goodbye_m, parse_mode=ParseMode.HTML)
 
     elif len(args) >= 1:
         if args[0].lower() in ("on", "yes"):
@@ -949,7 +949,7 @@ async def user_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         if member_dict and member_dict.get("should_welc"):
             if member_dict.get("media_wel"):
-                sent = await _send_media(
+                sent = await  send_media(
                     context,
                     member_dict["chat_id"],
                     member_dict["welc_type"],
@@ -1016,7 +1016,7 @@ async def user_captcha_button(update: Update, context: ContextTypes.DEFAULT_TYPE
 
             if member_dict and member_dict.get("should_welc"):
                 if member_dict.get("media_wel"):
-                    sent = await _send_media(
+                    sent = await  send_media(
                         context,
                         member_dict["chat_id"],
                         member_dict["welc_type"],
@@ -1054,7 +1054,7 @@ async def user_captcha_button(update: Update, context: ContextTypes.DEFAULT_TYPE
         await query.answer(text="You're not allowed to do this!")
 
 
-def _welcome_help_text(bot_username: str) -> str:
+def  welcome_help_text(bot_username: str) -> str:
     return (
         "Your group's welcome/goodbye messages can be personalised in multiple ways. If you want the messages "
         "to be individually generated, like the default welcome message is, you can use <b>these</b> variables:\n"
@@ -1090,7 +1090,7 @@ WELC_MUTE_HELP_TXT = (
 @rate_limit(40, 60)
 async def welcome_help(update: Update, context: ContextTypes.DEFAULT_TYPE):
     await update.effective_message.reply_text(
-        _welcome_help_text(context.bot.username), parse_mode=ParseMode.HTML
+         welcome_help_text(context.bot.username), parse_mode=ParseMode.HTML
     )
 
 

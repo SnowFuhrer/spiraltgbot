@@ -159,7 +159,7 @@ async def lock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # so
             ltype = args[0].lower()
             if ltype in LOCK_TYPES:
                 # Connection check
-                conn = connected(context.bot, update, chat, user.id, need_admin=True)
+                conn = await connected(context.bot, update, chat, user.id, need_admin=True)
                 if conn:
                     chat = await context.bot.get_chat(conn)
                     text = f"Locked {ltype} for non-admins in {chat.title}!"
@@ -184,7 +184,7 @@ async def lock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # so
 
             elif ltype in LOCK_CHAT_RESTRICTION:
                 # Connection check
-                conn = connected(context.bot, update, chat, user.id, need_admin=True)
+                conn = await connected(context.bot, update, chat, user.id, need_admin=True)
                 if conn:
                     chat = await context.bot.get_chat(conn)
                     chat_id = conn
@@ -247,7 +247,7 @@ async def unlock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # 
     if len(args) >= 1:
         ltype = args[0].lower()
         if ltype in LOCK_TYPES:
-            conn = connected(context.bot, update, chat, user.id, need_admin=True)
+            conn = await connected(context.bot, update, chat, user.id, need_admin=True)
             if conn:
                 chat = await context.bot.get_chat(conn)
                 text = f"Unlocked {ltype} for everyone in {chat.title}!"
@@ -270,7 +270,7 @@ async def unlock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # 
             )
 
         elif ltype in UNLOCK_CHAT_RESTRICTION:
-            conn = connected(context.bot, update, chat, user.id, need_admin=True)
+            conn = await connected(context.bot, update, chat, user.id, need_admin=True)
             if conn:
                 chat = await context.bot.get_chat(conn)
                 chat_id = conn
@@ -468,7 +468,7 @@ async def list_locks(update, context: ContextTypes.DEFAULT_TYPE):
     chat: Optional[Chat] = update.effective_chat
     user = update.effective_user
 
-    conn = connected(context.bot, update, chat, user.id, need_admin=True)
+    conn = await connected(context.bot, update, chat, user.id, need_admin=True)
     if conn:
         chat = await context.bot.get_chat(conn)
         chat_name = chat.title

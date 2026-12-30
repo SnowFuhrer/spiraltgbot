@@ -20,14 +20,14 @@ from tg_bot.modules.helper_funcs.decorators import kigcmd, rate_limit
 # Resolve bot id without relying on a global dispatcher (works with PTB v20+ / v22+)
 BOT_ID = None
 try:
-    from tg_bot import application as _application  # PTB 20+/22 Application
+    from tg_bot import application   # PTB 20+/22 Application
     if getattr(_application, "bot", None):
-        BOT_ID = _application.bot.id
+        BOT_ID = application.bot.id
 except Exception:
     try:
-        from tg_bot import dispatcher as _dispatcher  # fallback for older setups
-        if getattr(_dispatcher, "bot", None):
-            BOT_ID = _dispatcher.bot.id
+        from tg_bot import dispatcher  # fallback for older setups
+        if getattr(dispatcher, "bot", None):
+            BOT_ID = dispatcher.bot.id
     except Exception:
         BOT_ID = None
 
@@ -149,7 +149,7 @@ async def bl_users(update: Update, context: CallbackContext):
     await update.effective_message.reply_text(message, parse_mode=ParseMode.HTML)
 
 
-def __user_info__(user_id):
+def user_info__(user_id):
     if user_id in (777000, 1087968824):
         return ""
 

@@ -32,7 +32,6 @@ from tg_bot.modules.language import gs
 
 HANDLER_GROUP = 10
 
-# Map stored file types to Bot method names (PTB 22+; no dispatcher usage)
 ENUM_FUNC_MAP = {
     sql.Types.TEXT.value: "send_message",
     sql.Types.BUTTON_TEXT.value: "send_message",
@@ -42,7 +41,7 @@ ENUM_FUNC_MAP = {
     sql.Types.AUDIO.value: "send_audio",
     sql.Types.VOICE.value: "send_voice",
     sql.Types.VIDEO.value: "send_video",
-    # sql.Types.VIDEO_NOTE.value: "send_video_note",
+    sql.Types.VIDEO_NOTE.value: "send_video_note",
 }
 
 
