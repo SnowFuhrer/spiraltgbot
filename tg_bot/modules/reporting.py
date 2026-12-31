@@ -1,12 +1,13 @@
+import contextlib
 import html
 
 from tg_bot import log, SUDO_USERS, SARDEGNA_USERS, WHITELIST_USERS
 from tg_bot.modules.helper_funcs.chat_status import user_not_admin
 from tg_bot.modules.log_channel import loggable
 from tg_bot.modules.sql import reporting_sql as sql
-from telegram import Chat, InlineKeyboardButton, InlineKeyboardMarkup, Update
-from telegram.constants import ParseMode, ChatType
-from telegram.error import BadRequest, Forbidden
+from telegram import Update
+from telegram.constants import ParseMode
+from telegram.error import Forbidden, TelegramError
 from telegram.ext import (
     ContextTypes,
     filters,
@@ -66,136 +67,85 @@ async def report_setting(update: Update, context: ContextTypes.DEFAULT_TYPE):
         )
 
 
+async def _delete_quietly(message):
+    with contextlib.suppress(TelegramError):
+        await message.delete()
+
+
 @kigcmd(command='report', filters=filters.ChatType.GROUPS, group=REPORT_GROUP)
-@kigmsg(filters.Regex(r"(?i)@admin(s)?"), group=REPORT_GROUP)
+@kigmsg(
+    filters.Regex(r"(?i)(?<!\w)@admins?\b") & filters.ChatType.GROUPS,
+    group=REPORT_GROUP,
+)
 @user_not_admin
 @rate_limit(40, 60)
 @loggable
 async def report(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
-    # sourcery no-metrics
-    global reply_markup
     bot = context.bot
-    args = context.args
     message = update.effective_message
     chat = update.effective_chat
     user = update.effective_user
+    replied = message.reply_to_message
+
+    if not sql.chat_should_report(chat.id):
+        log.info("Report ignored in %s: reports are off (use /reports on)", chat.id)
+        await _delete_quietly(message)
+        return ""
+
+    if replied and replied.from_user and not context.args:
+        reported_id = replied.from_user.id
+        if reported_id == user.id or reported_id in REPORT_IMMUNE_USERS:
+            log.info("Report ignored in %s: target is the sender or an immune user", chat.id)
+            await _delete_quietly(message)
+            return ""
+
+    chat_name = html.escape(chat.title or chat.username or str(chat.id))
+    msg = f'{mention_html(user.id, user.first_name)} is calling for admins in "{chat_name}"!'
+
+    # Include the text itself, because the original message gets deleted.
+    text = message.text or ""
+    pm_text = msg
+    if len(text.split()) > 1:
+        pm_text += f"\n\n{html.escape(text[:1000])}"
+
+    reported = "Reported to admins."
+    for admin in await bot.get_chat_administrators(chat.id):
+        if admin.user.is_bot:  # AI didnt take over yet
+            continue
+        reported += f'<a href="tg://user?id={admin.user.id}">\u2063</a>'
+
+        if not sql.user_should_report(admin.user.id):
+            continue
+        try:
+            await bot.send_message(admin.user.id, pm_text, parse_mode=ParseMode.HTML)
+            if replied:
+                await replied.forward(admin.user.id)
+        except Forbidden:
+            log.warning("Can't PM admin %s: they haven't started the bot, or blocked it", admin.user.id)
+        except TelegramError as excp:
+            log.warning("Failed to send report to admin %s: %s", admin.user.id, excp)
+
+    # Delete only after the admins have been alerted.
+    await _delete_quietly(message)
+
+    try:
+        if replied:
+            await replied.reply_text(reported, parse_mode=ParseMode.HTML)
+        else:
+            await bot.send_message(
+                chat.id,
+                reported,
+                parse_mode=ParseMode.HTML,
+                message_thread_id=message.message_thread_id if message.is_topic_message else None,
+            )
+    except TelegramError as excp:
+        log.warning("Couldn't post the report notice in %s: %s", chat.id, excp)
 
     log_setting = logsql.get_chat_setting(chat.id)
     if not log_setting:
         logsql.set_chat_setting(logsql.LogChannelSettings(chat.id, True, True, True, True, True))
         log_setting = logsql.get_chat_setting(chat.id)
-
-    if message.sender_chat:
-        admin_list = await bot.get_chat_administrators(chat.id)
-        reported = "Reported to admins."
-        for admin in admin_list:
-            if admin.user.is_bot:  # AI didnt take over yet
-                continue
-            try:
-                reported += f"<a href=\"tg://user?id={admin.user.id}\">\u2063</a>"
-            except BadRequest:
-                log.exception("Exception while reporting user")
-        await message.reply_text(reported, parse_mode=ParseMode.HTML)
-
-    if chat and message.reply_to_message and sql.chat_should_report(chat.id):
-        reported_user = message.reply_to_message.from_user
-        chat_name = chat.title or chat.username
-
-        if not args:
-            if message.text and message.text.lower().split()[0] in ["@admin", "@admins"]:
-                if user.id == reported_user.id:
-                    with contextlib.suppress(Exception):
-                        await message.delete()
-                    return ""
-                if user.id == bot.id:
-                    with contextlib.suppress(Exception):
-                        await message.delete()
-                    return ""
-                if reported_user.id in REPORT_IMMUNE_USERS:
-                    with contextlib.suppress(Exception):
-                        await message.delete()
-                    return ""
-            else:
-                with contextlib.suppress(Exception):
-                    await message.delete()
-                return ""
-
-        if chat.username and chat.type == ChatType.SUPERGROUP:
-            msg = f'{mention_html(user.id, user.first_name)} is calling for admins in "{html.escape(chat_name)}"!'
-            link = ""
-            should_forward = True
-
-        admin_list = await bot.get_chat_administrators(chat.id)
-        reported = "Reported to admins."
-        msg = f'{mention_html(user.id, user.first_name)} is calling for admins in "{html.escape(chat_name)}"!'
-        link = ""
-        should_forward = True
-
-        for admin in admin_list:
-            if admin.user.is_bot:  # AI didnt take over yet
-                continue
-            try:
-                reported += f"<a href=\"tg://user?id={admin.user.id}\">\u2063</a>"
-            except BadRequest:
-                log.exception("Exception while reporting user")
-
-            if sql.user_should_report(admin.user.id):
-                try:
-                    if chat.type != ChatType.SUPERGROUP:
-                        await bot.send_message(
-                            admin.user.id, msg + link, parse_mode=ParseMode.HTML
-                        )
-
-                        if should_forward:
-                            await message.reply_to_message.forward(admin.user.id)
-
-                            if message.text and len(message.text.split()) > 1:
-                                await message.forward(admin.user.id)
-
-                    if not chat.username:
-                        await bot.send_message(
-                            admin.user.id, msg + link, parse_mode=ParseMode.HTML
-                        )
-
-                        if should_forward:
-                            await message.reply_to_message.forward(admin.user.id)
-
-                            if message.text and len(message.text.split()) > 1:
-                                await message.forward(admin.user.id)
-
-                    if chat.username and chat.type == ChatType.SUPERGROUP:
-                        await bot.send_message(
-                            admin.user.id,
-                            msg + link,
-                            parse_mode=ParseMode.HTML,
-                            # reply_markup=reply_markup,
-                        )
-
-                        if should_forward:
-                            await message.reply_to_message.forward(admin.user.id)
-
-                            if message.text and len(message.text.split()) > 1:
-                                await message.forward(admin.user.id)
-
-                except Forbidden:
-                    pass
-                except BadRequest as excp:  # TODO: cleanup exceptions
-                    log.exception("Exception while reporting user\n{}".format(excp))
-
-        with contextlib.suppress(Exception):
-            await message.delete()
-
-        await message.reply_to_message.reply_text(
-            reported,
-            parse_mode=ParseMode.HTML,
-        )
-        if not log_setting.log_report:
-            return ""
-        return msg
-    else:
-        with contextlib.suppress(Exception):
-            await message.delete()
-        return ""
+    return msg if log_setting.log_report else ""
 
 
 def __migrate__(old_chat_id, new_chat_id):
