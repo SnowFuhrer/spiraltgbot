@@ -109,7 +109,7 @@ async def get_user_id(username):
         if uid is None:
             continue
         try:
-            userdat = await dispatcher.bot.get_chat(uid)
+            userdat = await application.bot.get_chat(uid)
             if (userdat.username or "").lower() == wanted:
                 return userdat.id
         except BadRequest as excp:
@@ -295,7 +295,7 @@ async def chat_checker(update: Update, context: ContextTypes.DEFAULT_TYPE):
 def __user_info__(user_id):
     if user_id in [777000, 1087968824]:
         return """Groups count: <code>N/A</code>"""
-    if user_id == dispatcher.bot.id:
+    if user_id == application.bot.id:
         return """Groups count: <code>N/A</code>"""
     num_chats = sql.get_user_num_chats(user_id)
     return f"""Groups count: <code>{num_chats}</code>"""

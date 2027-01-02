@@ -8,7 +8,7 @@ async def send_message(message, text, *args, **kwargs):
         return await message.reply_text(text, *args, **kwargs)
     except BadRequest as err:
         if "Reply message not found" in str(err):
-            return await message.reply_text(text, quote=False, *args, **kwargs)
+            return await message.reply_text(text, *args, do_quote=False, **kwargs)
 
 
 def typing_action(func):

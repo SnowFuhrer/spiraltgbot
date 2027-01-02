@@ -1,4 +1,3 @@
-import ast
 import html
 from typing import Optional
 
@@ -10,7 +9,7 @@ from telegram.ext import ContextTypes, filters as tg_filters
 from telegram.helpers import mention_html
 
 import tg_bot.modules.sql.locks_sql as sql
-from tg_bot import log
+from tg_bot import application, log
 from tg_bot.modules.connection import connected
 from tg_bot.modules.helper_funcs.alternate import send_message, typing_action
 from tg_bot.modules.helper_funcs.chat_status import (
@@ -44,16 +43,26 @@ LOCK_TYPES = {
     "forward": tg_filters.FORWARDED & ~tg_filters.IS_AUTOMATIC_FORWARD,
     "game": tg_filters.GAME,
     "location": tg_filters.LOCATION,
-    "egame": tg_filters.Dice,
+    "egame": tg_filters.Dice.ALL,
     "rtl": "rtl",
     "button": "button",
     "inline": "inline",
 }
 
+# Telegram replaced can_send_media_messages with one permission per media type
+MEDIA_PERMISSIONS = (
+    "can_send_audios",
+    "can_send_documents",
+    "can_send_photos",
+    "can_send_videos",
+    "can_send_video_notes",
+    "can_send_voice_notes",
+)
+
 LOCK_CHAT_RESTRICTION = {
     "all": {
         "can_send_messages": False,
-        "can_send_media_messages": False,
+        **dict.fromkeys(MEDIA_PERMISSIONS, False),
         "can_send_polls": False,
         "can_send_other_messages": False,
         "can_add_web_page_previews": False,
@@ -62,7 +71,7 @@ LOCK_CHAT_RESTRICTION = {
         "can_pin_messages": False,
     },
     "messages": {"can_send_messages": False},
-    "media": {"can_send_media_messages": False},
+    "media": dict.fromkeys(MEDIA_PERMISSIONS, False),
     "sticker": {"can_send_other_messages": False},
     "gif": {"can_send_other_messages": False},
     "poll": {"can_send_polls": False},
@@ -76,14 +85,14 @@ LOCK_CHAT_RESTRICTION = {
 UNLOCK_CHAT_RESTRICTION = {
     "all": {
         "can_send_messages": True,
-        "can_send_media_messages": True,
+        **dict.fromkeys(MEDIA_PERMISSIONS, True),
         "can_send_polls": True,
         "can_send_other_messages": True,
         "can_add_web_page_previews": True,
         "can_invite_users": True,
     },
     "messages": {"can_send_messages": True},
-    "media": {"can_send_media_messages": True},
+    "media": dict.fromkeys(MEDIA_PERMISSIONS, True),
     "sticker": {"can_send_other_messages": True},
     "gif": {"can_send_other_messages": True},
     "poll": {"can_send_polls": True},
@@ -103,7 +112,7 @@ async def restr_members(
 ):
     perms = ChatPermissions(
         can_send_messages=messages,
-        can_send_media_messages=media,
+        **dict.fromkeys(MEDIA_PERMISSIONS, media),
         can_send_other_messages=other,
         can_add_web_page_previews=previews,
     )
@@ -119,7 +128,7 @@ async def unrestr_members(
 ):
     perms = ChatPermissions(
         can_send_messages=messages,
-        can_send_media_messages=media,
+        **dict.fromkeys(MEDIA_PERMISSIONS, media),
         can_send_other_messages=other,
         can_add_web_page_previews=previews,
     )
@@ -152,8 +161,8 @@ async def lock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # so
     user = update.effective_user
 
     if (
-        can_delete(chat, context.bot.id)
-        or update.effective_message.chat.type == "private"
+        update.effective_message.chat.type == "private"
+        or await can_delete(chat, context.bot.id)
     ):
         if len(args) >= 1:
             ltype = args[0].lower()
@@ -204,9 +213,10 @@ async def lock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # so
                 await context.bot.set_chat_permissions(
                     chat_id=chat_id,
                     permissions=get_permission_list(
-                        ast.literal_eval(str(current_permission)),
+                        current_permission,
                         LOCK_CHAT_RESTRICTION[ltype.lower()],
                     ),
+                    use_independent_chat_permissions=True,
                 )
 
                 await send_message(update.effective_message, text, parse_mode="markdown")
@@ -290,9 +300,10 @@ async def unlock(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:  # 
             await context.bot.set_chat_permissions(
                 chat_id=chat_id,
                 permissions=get_permission_list(
-                    ast.literal_eval(str(current_permission)),
+                    current_permission,
                     UNLOCK_CHAT_RESTRICTION[ltype.lower()],
                 ),
+                use_independent_chat_permissions=True,
             )
 
             await send_message(update.effective_message, text, parse_mode="markdown")
@@ -330,7 +341,7 @@ async def del_lockables(update: Update, context: ContextTypes.DEFAULT_TYPE):  # 
 
     for lockable, filter_ in LOCK_TYPES.items():
         if lockable == "rtl":
-            if sql.is_locked(chat.id, lockable) and can_delete(chat, context.bot.id):
+            if sql.is_locked(chat.id, lockable) and await can_delete(chat, context.bot.id):
                 if message.caption:
                     check = ad.detect_alphabet(u"{}".format(message.caption))
                     if "ARABIC" in check:
@@ -354,7 +365,7 @@ async def del_lockables(update: Update, context: ContextTypes.DEFAULT_TYPE):  # 
         if lockable == "button":
             if (
                 sql.is_locked(chat.id, lockable)
-                and can_delete(chat, context.bot.id)
+                and await can_delete(chat, context.bot.id)
                 and message.reply_markup
                 and message.reply_markup.inline_keyboard
             ):
@@ -369,7 +380,7 @@ async def del_lockables(update: Update, context: ContextTypes.DEFAULT_TYPE):  # 
         if lockable == "inline":
             if (
                 sql.is_locked(chat.id, lockable)
-                and can_delete(chat, context.bot.id)
+                and await can_delete(chat, context.bot.id)
                 and message
                 and message.via_bot
             ):
@@ -381,18 +392,18 @@ async def del_lockables(update: Update, context: ContextTypes.DEFAULT_TYPE):  # 
                 break
             continue
 
-        # Apply filter on the Message (not the Update)
+        # PTB 20+ filters are evaluated with check_update
         try:
-            matched = (filter_ is not None) and callable(filter_) and filter_(message)
+            matched = filter_ is not None and filter_.check_update(update)
         except Exception:
             matched = False
 
-        if matched and sql.is_locked(chat.id, lockable) and can_delete(chat, context.bot.id):
+        if matched and sql.is_locked(chat.id, lockable) and await can_delete(chat, context.bot.id):
             if lockable == "bots":
                 new_members = update.effective_message.new_chat_members
                 for new_mem in new_members:
                     if new_mem.is_bot:
-                        if not is_bot_admin(chat, context.bot.id):
+                        if not await is_bot_admin(chat, context.bot.id):
                             await send_message(
                                 update.effective_message,
                                 "I see a bot and I've been told to stop them from joining..."
@@ -415,7 +426,7 @@ async def del_lockables(update: Update, context: ContextTypes.DEFAULT_TYPE):  # 
                 break
 
 
-async def build_lock_message(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -> str:
+async def build_lock_message(bot, chat_id: int) -> str:
     locks = sql.get_locks(chat_id)
     res = "*" + "These are the current locks in this Chat:" + "*"
     locklist = []
@@ -440,9 +451,10 @@ async def build_lock_message(context: ContextTypes.DEFAULT_TYPE, chat_id: int) -
         locklist.append(f"egame = `{locks.egame}`")
         locklist.append(f"inline = `{locks.inline}`")
 
-    permissions = (await context.bot.get_chat(chat_id)).permissions
+    permissions = (await bot.get_chat(chat_id)).permissions
     permslist.append(f"messages = `{permissions.can_send_messages}`")
-    permslist.append(f"media = `{permissions.can_send_media_messages}`")
+    media_allowed = all(getattr(permissions, perm) for perm in MEDIA_PERMISSIONS)
+    permslist.append(f"media = `{media_allowed}`")
     permslist.append(f"poll = `{permissions.can_send_polls}`")
     permslist.append(f"other = `{permissions.can_send_other_messages}`")
     permslist.append(f"previews = `{permissions.can_add_web_page_previews}`")
@@ -482,24 +494,20 @@ async def list_locks(update, context: ContextTypes.DEFAULT_TYPE):
         chat = update.effective_chat
         chat_name = update.effective_message.chat.title
 
-    res = await build_lock_message(context, chat.id)
+    res = await build_lock_message(context.bot, chat.id)
     await send_message(update.effective_message, res, parse_mode=ParseMode.MARKDOWN)
 
 
-def get_permission_list(current, new):
+def get_permission_list(current: ChatPermissions, new: dict) -> ChatPermissions:
+    """Return the chat's current permissions with the values in `new` applied."""
     permissions = {
-        "can_send_messages": None,
-        "can_send_media_messages": None,
-        "can_send_polls": None,
-        "can_send_other_messages": None,
-        "can_add_web_page_previews": None,
-        "can_change_info": None,
-        "can_invite_users": None,
-        "can_pin_messages": None,
+        perm: getattr(current, perm)
+        for perm in (*LOCK_CHAT_RESTRICTION["all"], "can_manage_topics")
     }
-    permissions.update(current)
+    # Keep any permission this bot doesn't manage at its current value
+    extra = {k: v for k, v in current.to_dict().items() if k not in permissions}
     permissions.update(new)
-    return ChatPermissions(**permissions)
+    return ChatPermissions(**permissions, api_kwargs=extra)
 
 
 def __import_data__(chat_id, data):
@@ -516,8 +524,8 @@ def __migrate__(old_chat_id, new_chat_id):
     sql.migrate_chat(old_chat_id, new_chat_id)
 
 
-async def __chat_settings__(chat_id, user_id, context: ContextTypes.DEFAULT_TYPE):
-    return await build_lock_message(context, chat_id)
+async def __chat_settings__(chat_id, user_id):
+    return await build_lock_message(application.bot, chat_id)
 
 
 from tg_bot.modules.language import gs

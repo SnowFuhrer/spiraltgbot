@@ -36,7 +36,7 @@ async def blackliststicker(update: Update, context: ContextTypes.DEFAULT_TYPE):
     conn = await connected(bot, update, chat, user.id, need_admin=False)
     if conn:
         chat_id = conn
-        chat_obj = await dispatcher.bot.get_chat(conn)
+        chat_obj = await application.bot.get_chat(conn)
         chat_name = chat_obj.title
     else:
         if chat.type == "private":
@@ -81,7 +81,7 @@ async def add_blackliststicker(update: Update, context: ContextTypes.DEFAULT_TYP
     conn = await connected(bot, update, chat, user.id)
     if conn:
         chat_id = conn
-        chat_obj = await dispatcher.bot.get_chat(conn)
+        chat_obj = await application.bot.get_chat(conn)
         chat_name = chat_obj.title
     else:
         chat_id = update.effective_chat.id
@@ -170,7 +170,7 @@ async def unblackliststicker(update: Update, context: ContextTypes.DEFAULT_TYPE)
     conn = await connected(bot, update, chat, user.id)
     if conn:
         chat_id = conn
-        chat_obj = await dispatcher.bot.get_chat(conn)
+        chat_obj = await application.bot.get_chat(conn)
         chat_name = chat_obj.title
     else:
         chat_id = update.effective_chat.id
@@ -266,7 +266,7 @@ async def blacklist_mode(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     conn = await connected(bot, update, chat, user.id, need_admin=True)
     if conn:
-        chat = await dispatcher.bot.get_chat(conn)
+        chat = await application.bot.get_chat(conn)
         chat_id = conn
         chat_name = chat.title
     else:

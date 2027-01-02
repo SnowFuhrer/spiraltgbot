@@ -127,7 +127,7 @@ def article(
         id=uuid4(),
         title=title,
         description=description,
-        thumb_url=thumb_url,
+        thumbnail_url=thumb_url,
         input_message_content=InputTextMessageContent(
             message_text=message_text,
             disable_web_page_preview=disable_web_page_preview,

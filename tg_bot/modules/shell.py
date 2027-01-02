@@ -67,7 +67,7 @@ async def  run_shell(cmd: str, *, timeout: float = 15.0):
                 False)
     except asyncio.TimeoutError:
         # Try graceful terminate, then force kill
-        with contextlib.suppress(ProcessLookupError, ProcessExitedException):
+        with contextlib.suppress(ProcessLookupError):
             if os.name == "posix":
                 os.killpg(proc.pid, signal.SIGTERM)
             else:

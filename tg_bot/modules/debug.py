@@ -8,7 +8,7 @@ DEBUG_MODE = False
 
 
 @dev_plus
-def debug(update: Update, context: CallbackContext):
+async def debug(update: Update, context: CallbackContext):
     global DEBUG_MODE
     args = update.effective_message.text.split(None, 1)
     message = update.effective_message
@@ -16,14 +16,14 @@ def debug(update: Update, context: CallbackContext):
     if len(args) > 1:
         if args[1] in ("yes", "on"):
             DEBUG_MODE = True
-            message.reply_text("Debug mode is now on.")
+            await message.reply_text("Debug mode is now on.")
         elif args[1] in ("no", "off"):
             DEBUG_MODE = False
-            message.reply_text("Debug mode is now off.")
+            await message.reply_text("Debug mode is now off.")
     elif DEBUG_MODE:
-        message.reply_text("Debug mode is currently on.")
+        await message.reply_text("Debug mode is currently on.")
     else:
-        message.reply_text("Debug mode is currently off.")
+        await message.reply_text("Debug mode is currently off.")
 
 
 # @telethn.on(events.NewMessage(pattern="[/!].*"))

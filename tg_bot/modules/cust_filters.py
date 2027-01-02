@@ -192,7 +192,7 @@ async def filters_cmd(update: Update, context):  # sourcery no-metrics
         await send_message(update.effective_message, "Invalid filter!")
         return
 
-    add = addnew_filter(update, chat_id, keyword, text, file_type, file_id, buttons)
+    add = await addnew_filter(update, chat_id, keyword, text, file_type, file_id, buttons)
     if add is True:
         await send_message(
             update.effective_message,
@@ -514,13 +514,13 @@ def get_exception(excp, filt, chat):
         return "This data could not be sent because it is incorrectly formatted."
 
 
-def addnew_filter(update, chat_id, keyword, text, file_type, file_id, buttons):
+async def addnew_filter(update, chat_id, keyword, text, file_type, file_id, buttons):
     msg = update.effective_message
     totalfilt = sql.get_chat_triggers(chat_id)
     if len(totalfilt) >= 1000:
         # Keeping the original limit text (150) as-is, though condition checks 1000
         # to avoid changing behavior unexpectedly.
-        msg.reply_text("This group has reached its max filters limit of 150.")
+        await msg.reply_text("This group has reached its max filters limit of 150.")
         return False
     else:
         sql.new_add_filter(chat_id, keyword, text, file_type, file_id, buttons)
@@ -533,8 +533,10 @@ def __stats__():
 
 def __import_data__(chat_id, data):
     filters_data = data.get("filters", {})
-    for trigger in filters_data:
-        sql.add_to_blacklist(chat_id, trigger)
+    if not isinstance(filters_data, dict):
+        return  # no reply text to restore
+    for trigger, reply in filters_data.items():
+        sql.new_add_filter(chat_id, trigger, reply, sql.Types.TEXT, None, [])
 
 
 def __migrate__(old_chat_id, new_chat_id):

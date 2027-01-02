@@ -378,7 +378,7 @@ async def del_blacklist(update, context):  # sourcery no-metrics
                     await message.delete()
                 elif getmode == 2:
                     await message.delete()
-                    warn(
+                    await warn(
                         update.effective_user,
                         update,
                         ("Using blacklisted trigger: {}".format(trigger)),

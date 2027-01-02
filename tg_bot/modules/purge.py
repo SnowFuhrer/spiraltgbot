@@ -77,7 +77,7 @@ async def purge_messages_botapi(update: Update, context: ContextTypes.DEFAULT_TY
         chat_id=chat_id,
         text=f"Purge completed. Deleted {len(messages_to_delete)} message(s).",
     )
-    asyncio.create_task(_delete_message_later(context.bot, chat_id, info_msg.message_id, delay=AUTO_DELETE_AFTER))
+    asyncio.create_task(delete_message_later(context.bot, chat_id, info_msg.message_id, delay=AUTO_DELETE_AFTER))
 
     return (
         f"#PURGE_COMPLETED \n"

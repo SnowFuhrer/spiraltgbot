@@ -152,7 +152,7 @@ async def warn(
     except BadRequest as excp:
         if excp.message == "Reply message not found":
             await message.reply_text(
-                reply, reply_markup=keyboard, parse_mode=ParseMode.HTML, quote=False
+                reply, reply_markup=keyboard, parse_mode=ParseMode.HTML, do_quote=False
             )
         else:
             raise
@@ -176,7 +176,7 @@ async def button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
         res = sql.remove_warn(target_id, chat.id)
         if res:
             await update.effective_message.edit_text(
-                f'Warn removed by {"anon admin" if is_anon(user, chat) else mention_html(user.id, user.first_name)}.',
+                f'Warn removed by {"anon admin" if await is_anon(user, chat) else mention_html(user.id, user.first_name)}.',
                 parse_mode=ParseMode.HTML,
             )
             user_member = await chat.get_member(target_id)

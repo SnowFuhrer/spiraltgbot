@@ -192,7 +192,7 @@ async def info(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
                 pfp.seek(0)
 
                 await message.reply_document(
-                    document=bio,
+                    document=pfp,
                     filename=f"{user.id}.jpg",
                     caption=text,
                     parse_mode=ParseMode.HTML,
@@ -269,7 +269,7 @@ async def get_user_info(chat: Chat, user: User) -> str:
     if Nation_level_present:
         text += f' [<a href="https://t.me/{bot.username}?start=nations">?</a>]'
     text += "\n"
-    for mod in _user_info_modules():
+    for mod in user_info_modules():
         if mod.__mod_name__ == "Users":
             continue
         try:
@@ -304,7 +304,7 @@ async def echo(update: Update, _):
     if message.reply_to_message:
         await message.reply_to_message.reply_text(args[1])
     else:
-        await message.reply_text(args[1], quote=False)
+        await message.reply_text(args[1], do_quote=False)
 
     await message.delete()
 

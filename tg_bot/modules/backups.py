@@ -68,7 +68,8 @@ async def import_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
             return
 
         try:
-            bio = await file_info.download_to_memory()
+            bio = BytesIO()
+            await file_info.download_to_memory(out=bio)
             bio.seek(0)
             data = json.load(bio)
         except json.JSONDecodeError:
@@ -114,7 +115,9 @@ async def import_data(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         try:
             for mod in data_import_modules():
-                mod.__import_data__(int(chat.id), data)
+                result = mod.__import_data__(int(chat.id), data)
+                if inspect.isawaitable(result):
+                    await result
         except Exception:
             await msg.reply_text(
                 "An error occurred while recovering your data. The process failed. If you experience a problem with this, please take it to @spiralsupport",

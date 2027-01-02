@@ -1,6 +1,8 @@
 import html
 
 from telegram import Update
+from telegram.constants import ChatType
+from telegram.error import BadRequest, Forbidden
 from telegram.ext import ContextTypes, filters
 
 from tg_bot.modules.helper_funcs.decorators import kigcmd, kigmsg, rate_limit

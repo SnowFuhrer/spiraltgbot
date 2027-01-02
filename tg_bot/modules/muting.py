@@ -22,6 +22,17 @@ from tg_bot.modules.helper_funcs.decorators import kigcmd, rate_limit
 from ..modules.helper_funcs.anonymous import user_admin, AdminPerms
 
 
+# Telegram replaced can_send_media_messages with one permission per media type
+MEDIA_PERMISSIONS = (
+    "can_send_audios",
+    "can_send_documents",
+    "can_send_photos",
+    "can_send_videos",
+    "can_send_video_notes",
+    "can_send_voice_notes",
+)
+
+
 async def check_user(user_id: int, bot: Bot, update: Update) -> Optional[str]:
     if not user_id:
         return "You don't seem to be referring to a user or the ID specified is incorrect.."
@@ -36,7 +47,7 @@ async def check_user(user_id: int, bot: Bot, update: Update) -> Optional[str]:
     if user_id == bot.id:
         return "I'm not gonna MUTE myself, How high are you?"
 
-    if is_user_admin(update, user_id, member) or user_id in SARDEGNA_USERS:
+    if await is_user_admin(update, user_id, member) or user_id in SARDEGNA_USERS:
         return "Can't. Find someone else to mute but not this one."
 
     return None
@@ -126,7 +137,7 @@ async def unmute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
 
     elif (
         getattr(member, "can_send_messages", True)
-        and getattr(member, "can_send_media_messages", True)
+        and all(getattr(member, perm, True) for perm in MEDIA_PERMISSIONS)
         and getattr(member, "can_send_other_messages", True)
         and getattr(member, "can_add_web_page_previews", True)
     ):
@@ -138,7 +149,12 @@ async def unmute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
             can_pin_messages=True,
             can_send_polls=True,
             can_change_info=True,
-            can_send_media_messages=True,
+            can_send_audios=True,
+            can_send_documents=True,
+            can_send_photos=True,
+            can_send_videos=True,
+            can_send_video_notes=True,
+            can_send_voice_notes=True,
             can_send_other_messages=True,
             can_add_web_page_previews=True,
         )
@@ -227,7 +243,7 @@ async def temp_mute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str:
     except BadRequest as excp:
         if excp.message == "Reply message not found":
             # Do not reply
-            await message.reply_text(f"Muted for {time_val}!", quote=False)
+            await message.reply_text(f"Muted for {time_val}!", do_quote=False)
             return log_text
         else:
             log.warning(update)

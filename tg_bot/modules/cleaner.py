@@ -52,21 +52,18 @@ except Exception:
 def collect_registered_commands():
     """
     Try to collect command names from already-registered handlers.
-    Works with PTB 13/20-style dispatchers if dispatcher.handlers exists.
+    Works with PTB 13/20-style dispatchers if application.handlers exists.
     Falls back to BASE_COMMANDS.
     """
     commands = set(BASE_COMMANDS)
     try:
-        handlers_map = getattr(dispatcher, "handlers", None)
+        handlers_map = getattr(application, "handlers", None)
         if isinstance(handlers_map, dict):
             for _, group_handlers in handlers_map.items():
                 for h in group_handlers:
-                    if any(isinstance(h, cls) for cls in HANDLER_CLASSES):
-                        try:
-                            # h.command can be set/list
-                            commands.update(list(h.command))
-                        except Exception:
-                            pass
+                    # CommandHandler exposes .commands, our CustomCommandHandler ._commands
+                    names = getattr(h, "commands", None) or getattr(h, "_commands", None) or ()
+                    commands.update(name.lower() for name in names)
     except Exception:
         pass
     return commands

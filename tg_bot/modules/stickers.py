@@ -270,6 +270,7 @@ async def kang(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sourcery 
     sticker_input = InputSticker(
         sticker=to_input_file(sticker_data_bytes, filename),
         emoji_list=[sticker_emoji],
+        format=StickerFormat.ANIMATED if is_animated else StickerFormat.VIDEO if is_video else StickerFormat.STATIC,
     )
 
     try:
@@ -343,7 +344,6 @@ async def makepack_internal(
             name=packname,
             title=title,
             stickers=[sticker_input],
-            sticker_format=StickerFormat.ANIMATED if is_animated else StickerFormat.VIDEO if is_video else StickerFormat.STATIC,
         )
     except TelegramError as e:
         print(e)

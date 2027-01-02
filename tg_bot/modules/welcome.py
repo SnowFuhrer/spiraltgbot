@@ -84,7 +84,7 @@ def  esc(text: str) -> str:
     return py_html.escape(text or "")
 
 def  mention(user_id: int, name: str) -> str:
-    return mention_html(user_id,  esc(name or "User"))
+    return mention_html(user_id, name or "User")
 
 
 async def  send_media(
@@ -157,7 +157,7 @@ async def send(update: Update, context: ContextTypes.DEFAULT_TYPE, message, keyb
             log.exception("Could not parse! got invalid url host errors")
         else:
             note = "\nNote: An error occurred when sending the custom message. Please update."
-            log.exception()
+            log.exception("Could not send custom message in chat %s: %s", chat.id, excp.message)
         # Fallback with safe-escaped backup
         msg = await context.bot.send_message(
             chat.id,
@@ -236,7 +236,7 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
             if cust_welcome:
                 if cust_welcome == sql.DEFAULT_WELCOME:
                     cust_welcome = random.choice(sql.DEFAULT_WELCOME_MESSAGES).format(
-                        first=_esc(first_name)
+                        first=esc(first_name)
                     )
 
                 if new_mem.last_name:
@@ -244,31 +244,31 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
                 else:
                     fullname =  esc(first_name)
                 count = await chat.get_member_count()
-                mention =  mention(new_mem.id, first_name)
+                user_mention = mention(new_mem.id, first_name)
                 if new_mem.username:
                     username = "@" +  esc(new_mem.username)
                 else:
-                    username = mention
+                    username = user_mention
 
                 valid_format = escape_invalid_curly_brackets(
                     cust_welcome, VALID_WELCOME_FORMATTERS
                 )
                 res = valid_format.format(
-                    first=_esc(first_name),
-                    last=_esc(new_mem.last_name or first_name),
-                    fullname=_esc(fullname),
-                    username=_esc(username) if username.startswith("@") else username,
-                    mention=mention,
+                    first=esc(first_name),
+                    last=esc(new_mem.last_name or first_name),
+                    fullname=fullname,
+                    username=username,
+                    mention=user_mention,
                     count=count,
-                    chatname=_esc(chat.title),
+                    chatname=esc(chat.title),
                     id=new_mem.id,
                 )
             else:
-                res = random.choice(sql.DEFAULT_WELCOME_MESSAGES).format(first=_esc(first_name))
+                res = random.choice(sql.DEFAULT_WELCOME_MESSAGES).format(first=esc(first_name))
                 keyb = []
 
             backup_message = random.choice(sql.DEFAULT_WELCOME_MESSAGES).format(
-                first=_esc(first_name)
+                first=esc(first_name)
             )
             keyboard = InlineKeyboardMarkup(keyb)
 
@@ -293,7 +293,12 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
                 new_mem.id,
                 permissions=ChatPermissions(
                     can_send_messages=True,
-                    can_send_media_messages=False,
+                    can_send_audios=False,
+                    can_send_documents=False,
+                    can_send_photos=False,
+                    can_send_videos=False,
+                    can_send_video_notes=False,
+                    can_send_voice_notes=False,
                     can_send_other_messages=False,
                     can_invite_users=False,
                     can_pin_messages=False,
@@ -348,7 +353,12 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
                     can_pin_messages=False,
                     can_send_polls=False,
                     can_change_info=False,
-                    can_send_media_messages=False,
+                    can_send_audios=False,
+                    can_send_documents=False,
+                    can_send_photos=False,
+                    can_send_videos=False,
+                    can_send_video_notes=False,
+                    can_send_voice_notes=False,
                     can_send_other_messages=False,
                     can_add_web_page_previews=False,
                 ),
@@ -418,7 +428,7 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
             message = await bot.send_photo(
                 chat.id,
                 fileobj,
-                caption=f"Welcome {_mention(new_mem.id, new_mem.first_name)}. Click the correct button to get unmuted!\nYou have 120 seconds.",
+                caption=f"Welcome {mention(new_mem.id, new_mem.first_name)}. Click the correct button to get unmuted!\nYou have 120 seconds.",
                 reply_markup=InlineKeyboardMarkup(btn),
                 parse_mode=ParseMode.HTML,
                 allow_sending_without_reply=True,
@@ -432,7 +442,12 @@ async def new_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # sou
                     can_pin_messages=False,
                     can_send_polls=False,
                     can_change_info=False,
-                    can_send_media_messages=False,
+                    can_send_audios=False,
+                    can_send_documents=False,
+                    can_send_photos=False,
+                    can_send_videos=False,
+                    can_send_video_notes=False,
+                    can_send_voice_notes=False,
                     can_send_other_messages=False,
                     can_add_web_page_previews=False,
                 ),
@@ -553,36 +568,36 @@ async def left_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # so
             if cust_goodbye:
                 if cust_goodbye == sql.DEFAULT_GOODBYE:
                     cust_goodbye = random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(
-                        first=_esc(first_name)
+                        first=esc(first_name)
                     )
                 if left_mem.last_name:
                     fullname =  esc(f"{first_name} {left_mem.last_name}")
                 else:
                     fullname =  esc(first_name)
                 count = await chat.get_member_count()
-                mention =  mention(left_mem.id, first_name)
+                user_mention = mention(left_mem.id, first_name)
                 if left_mem.username:
                     username = "@" +  esc(left_mem.username)
                 else:
-                    username = mention
+                    username = user_mention
 
                 valid_format = escape_invalid_curly_brackets(
                     cust_goodbye, VALID_WELCOME_FORMATTERS
                 )
                 res = valid_format.format(
-                    first=_esc(first_name),
-                    last=_esc(left_mem.last_name or first_name),
-                    fullname=_esc(fullname),
-                    username=_esc(username) if username.startswith("@") else username,
-                    mention=mention,
+                    first=esc(first_name),
+                    last=esc(left_mem.last_name or first_name),
+                    fullname=fullname,
+                    username=username,
+                    mention=user_mention,
                     count=count,
-                    chatname=_esc(chat.title),
+                    chatname=esc(chat.title),
                     id=left_mem.id,
                 )
                 buttons = sql.get_gdbye_buttons(chat.id)
                 keyb = build_keyboard(buttons)
             else:
-                res = random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(first=_esc(first_name))
+                res = random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(first=esc(first_name))
                 keyb = []
 
             keyboard = InlineKeyboardMarkup(keyb)
@@ -592,7 +607,7 @@ async def left_member(update: Update, context: ContextTypes.DEFAULT_TYPE):  # so
                 context,
                 res,
                 keyboard,
-                random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(first=_esc(first_name)),
+                random.choice(sql.DEFAULT_GOODBYE_MESSAGES).format(first=esc(first_name)),
             )
 
 
@@ -614,7 +629,7 @@ async def welcome(update: Update, context: ContextTypes.DEFAULT_TYPE):
             buttons = sql.get_welc_buttons(chat.id)
             if noformat:
                 welcome_m += revert_buttons(buttons)
-                await update.effective_message.reply_text(_esc(welcome_m), parse_mode=ParseMode.HTML)
+                await update.effective_message.reply_text(esc(welcome_m), parse_mode=ParseMode.HTML)
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(keyb)
@@ -623,7 +638,7 @@ async def welcome(update: Update, context: ContextTypes.DEFAULT_TYPE):
             buttons = sql.get_welc_buttons(chat.id)
             if noformat:
                 welcome_m += revert_buttons(buttons)
-                await  send_media(context, chat.id, welcome_type, cust_content, caption=_esc(welcome_m))
+                await  send_media(context, chat.id, welcome_type, cust_content, caption=esc(welcome_m))
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(keyb)
@@ -666,7 +681,7 @@ async def goodbye(update: Update, context: ContextTypes.DEFAULT_TYPE):
             buttons = sql.get_gdbye_buttons(chat.id)
             if noformat:
                 goodbye_m += revert_buttons(buttons)
-                await update.effective_message.reply_text(_esc(goodbye_m), parse_mode=ParseMode.HTML)
+                await update.effective_message.reply_text(esc(goodbye_m), parse_mode=ParseMode.HTML)
             else:
                 keyb = build_keyboard(buttons)
                 keyboard = InlineKeyboardMarkup(keyb)
@@ -705,9 +720,9 @@ async def set_welcome(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
     await msg.reply_text("Successfully set custom welcome message!")
 
     return (
-        f"<b>{_esc(chat.title)}:</b>\n"
+        f"<b>{esc(chat.title)}:</b>\n"
         f"#SET_WELCOME\n"
-        f"<b>Admin:</b> {_mention(user.id, user.first_name)}\n"
+        f"<b>Admin:</b> {mention(user.id, user.first_name)}\n"
         f"Set the welcome message."
     )
 
@@ -723,9 +738,9 @@ async def reset_welcome(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     await update.effective_message.reply_text("Successfully reset welcome message to default!")
 
     return (
-        f"<b>{_esc(chat.title)}:</b>\n"
+        f"<b>{esc(chat.title)}:</b>\n"
         f"#RESET_WELCOME\n"
-        f"<b>Admin:</b> {_mention(user.id, user.first_name)}\n"
+        f"<b>Admin:</b> {mention(user.id, user.first_name)}\n"
         f"Reset the welcome message to default."
     )
 
@@ -746,9 +761,9 @@ async def set_goodbye(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
     sql.set_custom_gdbye(chat.id, content or text, data_type, buttons)
     await msg.reply_text("Successfully set custom goodbye message!")
     return (
-        f"<b>{_esc(chat.title)}:</b>\n"
+        f"<b>{esc(chat.title)}:</b>\n"
         f"#SET_GOODBYE\n"
-        f"<b>Admin:</b> {_mention(user.id, user.first_name)}\n"
+        f"<b>Admin:</b> {mention(user.id, user.first_name)}\n"
         f"Set the goodbye message."
     )
 
@@ -764,9 +779,9 @@ async def reset_goodbye(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
     await update.effective_message.reply_text("Successfully reset goodbye message to default!")
 
     return (
-        f"<b>{_esc(chat.title)}:</b>\n"
+        f"<b>{esc(chat.title)}:</b>\n"
         f"#RESET_GOODBYE\n"
-        f"<b>Admin:</b> {_mention(user.id, user.first_name)}\n"
+        f"<b>Admin:</b> {mention(user.id, user.first_name)}\n"
         f"Reset the goodbye message to default."
     )
 
@@ -785,18 +800,18 @@ async def welcomemute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
             sql.set_welcome_mutes(chat.id, False)
             await msg.reply_text("I will no longer mute people on joining!")
             return (
-                f"<b>{_esc(chat.title)}:</b>\n"
+                f"<b>{esc(chat.title)}:</b>\n"
                 f"#WELCOME_MUTE\n"
-                f"<b>• Admin:</b> {_mention(user.id, user.first_name)}\n"
+                f"<b>• Admin:</b> {mention(user.id, user.first_name)}\n"
                 f"Has toggled welcome mute to <b>OFF</b>."
             )
         elif args[0].lower() in ["soft"]:
             sql.set_welcome_mutes(chat.id, "soft")
             await msg.reply_text("I will restrict users' permission to send media for 24 hours.")
             return (
-                f"<b>{_esc(chat.title)}:</b>\n"
+                f"<b>{esc(chat.title)}:</b>\n"
                 f"#WELCOME_MUTE\n"
-                f"<b>• Admin:</b> {_mention(user.id, user.first_name)}\n"
+                f"<b>• Admin:</b> {mention(user.id, user.first_name)}\n"
                 f"Has toggled welcome mute to <b>SOFT</b>."
             )
         elif args[0].lower() in ["strong"]:
@@ -805,9 +820,9 @@ async def welcomemute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
                 "I will now mute people when they join until they prove they're not a bot.\nThey will have 120 seconds before they get kicked. "
             )
             return (
-                f"<b>{_esc(chat.title)}:</b>\n"
+                f"<b>{esc(chat.title)}:</b>\n"
                 f"#WELCOME_MUTE\n"
-                f"<b>• Admin:</b> {_mention(user.id, user.first_name)}\n"
+                f"<b>• Admin:</b> {mention(user.id, user.first_name)}\n"
                 f"Has toggled welcome mute to <b>STRONG</b>."
             )
         elif args[0].lower() in ["captcha"]:
@@ -816,9 +831,9 @@ async def welcomemute(update: Update, context: ContextTypes.DEFAULT_TYPE) -> str
                 "I will now mute people when they join until they prove they're not a bot.\nThey have to solve a captcha to get unmuted. "
             )
             return (
-                f"<b>{_esc(chat.title)}:</b>\n"
+                f"<b>{esc(chat.title)}:</b>\n"
                 f"#WELCOME_MUTE\n"
-                f"<b>• Admin:</b> {_mention(user.id, user.first_name)}\n"
+                f"<b>• Admin:</b> {mention(user.id, user.first_name)}\n"
                 f"Has toggled welcome mute to <b>CAPTCHA</b>."
             )
         else:
@@ -861,18 +876,18 @@ async def clean_welcome(update: Update, context: ContextTypes.DEFAULT_TYPE) -> s
         sql.set_clean_welcome(str(chat.id), True)
         await update.effective_message.reply_text("I'll try to delete old welcome messages!")
         return (
-            f"<b>{_esc(chat.title)}:</b>\n"
+            f"<b>{esc(chat.title)}:</b>\n"
             f"#CLEAN_WELCOME\n"
-            f"<b>Admin:</b> {_mention(user.id, user.first_name)}\n"
+            f"<b>Admin:</b> {mention(user.id, user.first_name)}\n"
             f"Has toggled clean welcomes to <code>ON</code>."
         )
     elif args[0].lower() in ("off", "no"):
         sql.set_clean_welcome(str(chat.id), False)
         await update.effective_message.reply_text("I won't delete old welcome messages.")
         return (
-            f"<b>{_esc(chat.title)}:</b>\n"
+            f"<b>{esc(chat.title)}:</b>\n"
             f"#CLEAN_WELCOME\n"
-            f"<b>Admin:</b> {_mention(user.id, user.first_name)}\n"
+            f"<b>Admin:</b> {mention(user.id, user.first_name)}\n"
             f"Has toggled clean welcomes to <code>OFF</code>."
         )
     else:
@@ -939,7 +954,12 @@ async def user_button(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 can_pin_messages=True,
                 can_send_polls=True,
                 can_change_info=True,
-                can_send_media_messages=True,
+                can_send_audios=True,
+                can_send_documents=True,
+                can_send_photos=True,
+                can_send_videos=True,
+                can_send_video_notes=True,
+                can_send_voice_notes=True,
                 can_send_other_messages=True,
                 can_add_web_page_previews=True,
             ),
@@ -1006,7 +1026,12 @@ async def user_captcha_button(update: Update, context: ContextTypes.DEFAULT_TYPE
                     can_pin_messages=True,
                     can_send_polls=True,
                     can_change_info=True,
-                    can_send_media_messages=True,
+                    can_send_audios=True,
+                    can_send_documents=True,
+                    can_send_photos=True,
+                    can_send_videos=True,
+                    can_send_video_notes=True,
+                    can_send_voice_notes=True,
                     can_send_other_messages=True,
                     can_add_web_page_previews=True,
                 ),
@@ -1043,7 +1068,7 @@ async def user_captcha_button(update: Update, context: ContextTypes.DEFAULT_TYPE
         else:
             with contextlib.suppress(Exception):
                 await bot.delete_message(chat.id, message.message_id)
-            kicked_msg = f"❌ {_mention(join_user, getattr(join_usr_data, 'first_name', 'User'))} failed the captcha and was kicked."
+            kicked_msg = f"❌ {mention(join_user, getattr(join_usr_data, 'first_name', 'User'))} failed the captcha and was kicked."
             await query.answer(text="Wrong answer")
             res = await bot.unban_chat_member(chat.id, join_user)
             if res:
